@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0b131c" />
-  <title>DE_DUBLIN — Counter-Strike 3D</title>
+  <title>DE_DUBLIN — Race to The Spire</title>
   <link rel="stylesheet" href="./style.css" />
   <script type="importmap">
   {
@@ -23,22 +23,22 @@
   <!-- Loading Overlay -->
   <div id="loading-screen" class="overlay">
     <div class="card">
-      <div class="kicker">GRAND CANAL DOCK &bull; DUBLIN 4 &bull; 3D FPS</div>
+      <div class="kicker">6 DUBLIN DISTRICTS &bull; GRAND CANAL DOCK TO O'CONNELL ST</div>
       <h1 class="title">DE_DUBLIN</h1>
-      <p class="subtitle">Loading Barrow Street, 3-Way Skybridge &amp; Bolands Mills…</p>
+      <p class="subtitle">Loading Google HQ, Grand Canal Square &amp; Spire route…</p>
       <div class="progress-track">
         <div id="load-bar" class="progress-fill"></div>
       </div>
-      <div id="load-status" class="load-status">Initializing map… 0%</div>
+      <div id="load-status" class="load-status">Initializing city… 0%</div>
     </div>
   </div>
 
   <!-- Title Overlay (live orbit over Barrow Street & Skybridge) -->
   <div id="title-screen" class="overlay hidden">
     <div class="card title-card">
-      <div class="kicker">COUNTER-STRIKE STYLE &bull; BUILT FOR PHONE</div>
+      <div class="kicker">MISSION &bull; REACH THE SPIRE ALIVE</div>
       <h1 class="title">DE_DUBLIN</h1>
-      <p class="subtitle">Barrow Street &bull; Google HQ &bull; Bolands Mills</p>
+      <p class="subtitle">Fight from Google HQ across the Liffey to <b>The Spire</b> (~1.9 km). Grab green <b>Health Syringes</b> &amp; amber <b>Ammo Crates</b> along the streets!</p>
       <div class="control-legend">
         <span><b>Pan Screen</b> Look</span>
         <span><b>Double-Tap</b> Shoot</span>
@@ -48,7 +48,24 @@
         <span><b>Right Stick</b> Hold for Weapons</span>
       </div>
     </div>
-    <button id="btn-deploy" class="btn-deploy">DEPLOY TO DUBLIN (CT)</button>
+    <button id="btn-deploy" class="btn-deploy">START SPIRE RUN</button>
+  </div>
+
+  <!-- Mission Result Overlay (Victory / KIA) -->
+  <div id="result-screen" class="overlay hidden">
+    <div id="result-card" class="card result-card">
+      <div id="result-kicker" class="kicker">MISSION ACCOMPLISHED</div>
+      <h2 id="result-title" class="title result-title">REACHED THE SPIRE!</h2>
+      <div class="result-stats">
+        <div><span class="rs-lbl">TIME</span><b id="stat-time">00:00</b></div>
+        <div><span class="rs-lbl">KILLS</span><b id="stat-kills">0</b></div>
+        <div><span class="rs-lbl">HEADSHOTS</span><b id="stat-hs">0</b></div>
+        <div><span class="rs-lbl">SYRINGES</span><b id="stat-hp">0</b></div>
+        <div><span class="rs-lbl">AMMO</span><b id="stat-ammo">0</b></div>
+        <div><span class="rs-lbl">DIST LEFT</span><b id="stat-dist">0m</b></div>
+      </div>
+      <button id="btn-retry" class="btn-deploy">PLAY AGAIN</button>
+    </div>
   </div>
 
   <!-- AWP Scope Overlay -->
@@ -59,8 +76,9 @@
     <div class="scope-dot"></div>
   </div>
 
-  <!-- Damage Vignette & Directional Arc -->
+  <!-- Screen Flashes -->
   <div id="damage-flash" class="damage-flash"></div>
+  <div id="heal-flash" class="heal-flash"></div>
   <div id="damage-arc" class="damage-arc"></div>
 
   <!-- In-Game HUD -->
@@ -72,32 +90,35 @@
       <div id="radar-tag" class="radar-tag">SAT</div>
     </div>
 
-    <!-- Top Center: CS Match Scoreboard -->
-    <div class="scoreboard">
-      <div class="score-team ct">
-        <span class="team-lbl">CT</span>
-        <span id="score-ct" class="team-num">0</span>
+    <!-- Top Center: Spire Extraction Mission Bar -->
+    <div class="mission-hud">
+      <div class="spire-compass">
+        <span id="compass-arrow" class="compass-arrow">▲</span>
+        <span id="spire-dist" class="spire-dist">SPIRE • 1,910m</span>
       </div>
-      <div class="score-mid">
-        <div id="round-timer" class="round-timer">1:45</div>
-        <div id="hostiles-chip" class="hostiles-chip">5 HOSTILES</div>
+      <div class="mission-sub">
+        <span id="district-label" class="district-label">BARROW STREET</span>
+        <span class="sep">&bull;</span>
+        <span id="kills-chip" class="kills-chip">☠ 0</span>
+        <span class="sep">&bull;</span>
+        <span id="mission-timer" class="mission-timer">00:00</span>
       </div>
-      <div class="score-team t">
-        <span id="score-t" class="team-num">0</span>
-        <span class="team-lbl">T</span>
-      </div>
+      <div id="stream-chip" class="stream-chip hidden">STREAMING DUBLIN…</div>
     </div>
 
     <!-- Top Right: Utility Buttons + Kill Feed -->
     <div class="top-right-wrap">
       <div class="hud-btns">
         <button id="btn-touch-toggle" class="icon-btn" title="Toggle Touch Controls">📱</button>
-        <button id="btn-time" class="icon-btn" title="Cycle Time of Day">☀</button>
+        <button id="btn-time" class="icon-btn" title="Cycle Time of Day">🌙</button>
         <button id="btn-mute" class="icon-btn" title="Toggle Audio">🔊</button>
-        <button id="btn-restart" class="icon-btn" title="Restart Match">↻</button>
+        <button id="btn-restart" class="icon-btn" title="Restart Mission">↻</button>
       </div>
       <div id="kill-feed" class="kill-feed"></div>
     </div>
+
+    <!-- Center Pickup / Event Toast -->
+    <div id="pickup-toast" class="pickup-toast hidden"></div>
 
     <!-- Center Dynamic CS Crosshair + Hitmarker -->
     <div id="crosshair" class="crosshair">
@@ -113,12 +134,6 @@
     <div id="reload-bar-wrap" class="reload-bar-wrap hidden">
       <div class="reload-bar-track"><div id="reload-bar-fill" class="reload-bar-fill"></div></div>
       <div class="reload-bar-txt">RELOADING…</div>
-    </div>
-
-    <!-- Round Outcome Banner -->
-    <div id="round-banner" class="round-banner hidden">
-      <div id="banner-title" class="banner-title">COUNTER-TERRORISTS WIN</div>
-      <div id="banner-sub" class="banner-sub">Next round in 3s…</div>
     </div>
 
     <!-- Bottom Center: Compact CS Health / Armor / Ammo Bar -->
@@ -137,7 +152,7 @@
       </div>
     </div>
 
-    <!-- Touch Controls Layer (always active on touch devices, toggleable on desktop) -->
+    <!-- Touch Controls Layer -->
     <div id="touch-ui" class="touch-ui hidden">
       <!-- Big Left Dual-Ring Movement Joystick (Inner = WALK, Outer = RUN) -->
       <div id="move-joy" class="move-joy">
@@ -160,12 +175,12 @@
         <span id="reload-btn-txt" class="reload-btn-txt">↻<small>RLD</small></span>
       </button>
 
-      <!-- Contextual Aim / ADS Button (visible for M4A4, Deagle, AWP; hidden on Knife) -->
+      <!-- Universal Aim / ADS Button -->
       <button id="btn-aim" class="ctx-btn aim-btn" aria-label="Aim">
         <span>⌖<small>AIM</small></span>
       </button>
 
-      <!-- Vertical Up/Down Stance & Jump Joystick (STAND / CROUCH / KNEEL + JUMP) -->
+      <!-- Vertical Up/Down Stance & Jump Joystick -->
       <div id="stance-joy" class="stance-joy">
         <div class="st-options">
           <div id="st-up-opt" class="st-opt st-up">
@@ -213,7 +228,6 @@
       </div>
     </div>
 
-    <!-- Compact Desktop Controls Hint -->
     <div id="desktop-hint" class="desktop-hint">
       WASD Move (Shift Walk) &bull; Space Jump &bull; C Crouch/Kneel &bull; Drag/Click Aim &amp; Shoot &bull; RMB ADS &bull; R Reload &bull; 1-4 Weapons
     </div>

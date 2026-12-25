@@ -383,6 +383,31 @@ export class WeaponSystem {
     return !d.noAmmo && s.ammo < d.magSize && s.reserve > 0;
   }
 
+  get needsAnyAmmo() {
+    for (const id of Object.keys(WEAPON_DEFS)) {
+      const d = WEAPON_DEFS[id];
+      if (d.noAmmo) continue;
+      if (this.state[id].reserve < d.reserveMax) return true;
+    }
+    return false;
+  }
+
+  addAmmo(m4 = 30, deagle = 12, awp = 5) {
+    const grants = { m4a4: m4, deagle, awp };
+    let added = false;
+    for (const [id, amt] of Object.entries(grants)) {
+      const d = WEAPON_DEFS[id];
+      const s = this.state[id];
+      if (!d || !s) continue;
+      const next = Math.min(d.reserveMax, s.reserve + amt);
+      if (next > s.reserve) {
+        s.reserve = next;
+        added = true;
+      }
+    }
+    return added;
+  }
+
   equip(id, silent = false) {
     if (!WEAPON_DEFS[id]) return false;
     const changed = this.currentId !== id || silent;

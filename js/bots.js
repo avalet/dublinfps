@@ -1,8 +1,8 @@
-// Terrorist Bot AI & Articulated 3D Tactical Character Models for Dublin CS FPS
-// Uses the verified street waypoint graph, line-of-sight checks, and footstep noise awareness.
+// City-Wide Terrorist Bot AI for "Race to The Spire" across all 6 Dublin tiles.
+// Maintains a lively pool of 9 dynamic enemies ahead of the player + 4 Spire Final Defenders!
 import * as THREE from 'three';
 
-const BOT_NAMES = ['PHOENIX', 'SHAMROCK', 'DOCKS', 'BARROW', 'RINGSD', 'LIFFEY', 'CANAL', 'HOWTH'];
+const BOT_NAMES = ['PHOENIX', 'SHAMROCK', 'DOCKS', 'BARROW', 'RINGSD', 'LIFFEY', 'CANAL', 'HOWTH', 'SPIRE', 'GPO', 'TALBOT', 'QUAY', 'BECKETT'];
 
 function createBotModel() {
   const root = new THREE.Group();
@@ -13,56 +13,36 @@ function createBotModel() {
   const vestMat = new THREE.MeshStandardMaterial({ color: 0x26292d, roughness: 0.78, metalness: 0.18 });
   const pantsMat = new THREE.MeshStandardMaterial({ color: 0x4b4338, roughness: 0.88, metalness: 0.05 });
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xdab090, roughness: 0.72 });
-  // High-contrast crimson bandana/helmet band so enemies pop clearly against Dublin stone & brick!
-  const bandanaMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55, emissive: 0x450a0a, emissiveIntensity: 0.25 });
+  const bandanaMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55, emissive: 0x450a0a, emissiveIntensity: 0.35 });
   const rifleMat = new THREE.MeshStandardMaterial({ color: 0x1e2226, roughness: 0.38, metalness: 0.72 });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c4a21, roughness: 0.78 });
 
-  // Legs
   const legGeo = new THREE.BoxGeometry(0.18, 0.72, 0.20);
-  const legL = new THREE.Mesh(legGeo, pantsMat);
-  legL.position.set(-0.13, 0.36, 0);
-  legL.castShadow = true;
-  const legR = new THREE.Mesh(legGeo, pantsMat);
-  legR.position.set(0.13, 0.36, 0);
-  legR.castShadow = true;
+  const legL = new THREE.Mesh(legGeo, pantsMat); legL.position.set(-0.13, 0.36, 0); legL.castShadow = true;
+  const legR = new THREE.Mesh(legGeo, pantsMat); legR.position.set(0.13, 0.36, 0); legR.castShadow = true;
 
-  // Torso + tactical vest
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.26), jacketMat);
-  torso.position.set(0, 1.03, 0);
-  torso.castShadow = true;
+  torso.position.set(0, 1.03, 0); torso.castShadow = true;
   const vest = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.44, 0.30), vestMat);
   vest.position.set(0, 1.05, 0);
 
-  // Head + crimson bandana & dark shades
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 12, 10), skinMat);
-  head.position.set(0, 1.56, 0);
-  head.castShadow = true;
+  head.position.set(0, 1.56, 0); head.castShadow = true;
   const bandana = new THREE.Mesh(new THREE.CylinderGeometry(0.178, 0.178, 0.10, 12), bandanaMat);
   bandana.position.set(0, 1.63, 0);
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.055, 0.08), vestMat);
   visor.position.set(0, 1.56, -0.135);
 
-  // Arms holding AK-style rifle forward (-Z)
   const armGeo = new THREE.BoxGeometry(0.13, 0.48, 0.14);
-  const armR = new THREE.Mesh(armGeo, jacketMat);
-  armR.position.set(0.28, 1.12, -0.14);
-  armR.rotation.x = 1.25;
-  const armL = new THREE.Mesh(armGeo, jacketMat);
-  armL.position.set(-0.22, 1.10, -0.22);
-  armL.rotation.x = 1.32;
-  armL.rotation.z = -0.35;
+  const armR = new THREE.Mesh(armGeo, jacketMat); armR.position.set(0.28, 1.12, -0.14); armR.rotation.x = 1.25;
+  const armL = new THREE.Mesh(armGeo, jacketMat); armL.position.set(-0.22, 1.10, -0.22); armL.rotation.x = 1.32; armL.rotation.z = -0.35;
 
   const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.08, 0.68), rifleMat);
   rifle.position.set(0.16, 1.14, -0.36);
   const stock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.09, 0.22), woodMat);
   stock.position.set(0.16, 1.12, -0.02);
 
-  // Enemy muzzle flash sprite
-  const mf = new THREE.Mesh(
-    new THREE.SphereGeometry(0.10, 6, 6),
-    new THREE.MeshBasicMaterial({ color: 0xffd166 })
-  );
+  const mf = new THREE.Mesh(new THREE.SphereGeometry(0.10, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
   mf.position.set(0.16, 1.15, -0.74);
   mf.visible = false;
 
@@ -87,15 +67,15 @@ export class BotManager {
     this.nodes = mapData.waypoints.nodes || [];
     this.edges = mapData.waypoints.edges || [];
     this.bots = [];
+    this.spireDefendersSpawned = false;
     this.group = new THREE.Group();
     scene.add(this.group);
   }
 
   _clearBots() {
-    for (const b of this.bots) {
-      this.group.remove(b.visual.root);
-    }
+    for (const b of this.bots) this.group.remove(b.visual.root);
     this.bots = [];
+    this.spireDefendersSpawned = false;
   }
 
   _nearestWaypoint(x, z) {
@@ -110,62 +90,116 @@ export class BotManager {
     return best;
   }
 
-  spawnRound(count = 5, roundNum = 1) {
-    this._clearBots();
-    const ct = this.mapData.ct_spawn.pos;
-    const pool = (this.mapData.t_spawns || []).filter((sp) => {
-      return Math.hypot(sp.pos[0] - ct[0], sp.pos[2] - ct[2]) >= 22.0;
-    });
+  _pickAheadWaypoint(playerPos, minDist = 48, maxDist = 138, preferSpire = true) {
+    const spire = this.mapData.spire_goal.pos;
+    const toSx = spire[0] - playerPos.x;
+    const toSz = spire[2] - playerPos.z;
+    const toSLen = Math.hypot(toSx, toSz) || 1;
+    const dirX = toSx / toSLen;
+    const dirZ = toSz / toSLen;
 
-    // Prioritize Barrow Street & nearby corridor spawns first so action feels punchy
-    pool.sort((a, b) => {
-      const da = Math.hypot(a.pos[0] - ct[0], a.pos[2] - ct[2]);
-      const db = Math.hypot(b.pos[0] - ct[0], b.pos[2] - ct[2]);
-      return da - db;
-    });
-
-    const chosen = pool.slice(0, Math.min(pool.length, Math.max(count, 7)));
-    // Shuffle lightly so each round varies
-    for (let i = chosen.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const tmp = chosen[i]; chosen[i] = chosen[j]; chosen[j] = tmp;
+    const preferred = [];
+    const fallback = [];
+    for (let i = 0; i < this.nodes.length; i++) {
+      const [nx, nz] = this.nodes[i];
+      const dx = nx - playerPos.x;
+      const dz = nz - playerPos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < minDist || d > maxDist) continue;
+      const dot = (dx / d) * dirX + (dz / d) * dirZ;
+      if (preferSpire && dot > 0.15) preferred.push(i);
+      else fallback.push(i);
     }
+    const pool = preferred.length > 0 ? preferred : fallback;
+    if (pool.length === 0) return Math.floor(Math.random() * this.nodes.length);
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
 
-    for (let i = 0; i < count; i++) {
-      const sp = chosen[i % chosen.length] || { pos: [-15, this.mapData.ground_y, -10] };
-      const visual = createBotModel();
-      const px = sp.pos[0] + (i >= pool.length ? (Math.random() - 0.5) * 4 : 0);
-      const pz = sp.pos[2] + (i >= pool.length ? (Math.random() - 0.5) * 4 : 0);
-      const py = this.mapData.ground_y;
-      visual.root.position.set(px, py, pz);
-      this.group.add(visual.root);
+  _makeBot(idx, nodeIdx, isDefender = false) {
+    const visual = createBotModel();
+    const [px, pz] = this.nodes[nodeIdx] || [-20, 40];
+    const py = this.mapData.ground_y;
+    visual.root.position.set(px, py, pz);
+    this.group.add(visual.root);
 
-      const curNode = this._nearestWaypoint(px, pz);
-      this.bots.push({
-        id: i,
-        name: BOT_NAMES[i % BOT_NAMES.length],
-        visual,
-        pos: new THREE.Vector3(px, py, pz),
-        yaw: Math.atan2(ct[0] - px, ct[2] - pz) + Math.PI,
-        hp: 100,
-        alive: true,
-        deathTimer: 0,
-        hitFlash: 0,
-        state: 'patrol', // 'patrol' | 'investigate' | 'combat'
-        curNode,
-        targetNode: curNode,
-        investigatePos: null,
-        losTimer: Math.random() * 0.25,
-        hasLos: false,
-        reactionTimer: 0.45,
-        fireTimer: 0.5 + Math.random() * 0.6,
-        strafeDir: Math.random() < 0.5 ? -1 : 1,
-        strafeTimer: 1.5,
-        spottedTimer: 0,
-        mfTimer: 0,
-        walkPhase: Math.random() * Math.PI * 2,
-        skill: Math.min(1.0, 0.42 + (roundNum - 1) * 0.08),
-      });
+    return {
+      id: idx,
+      name: BOT_NAMES[idx % BOT_NAMES.length],
+      visual,
+      pos: new THREE.Vector3(px, py, pz),
+      yaw: 0,
+      hp: isDefender ? 120 : 100,
+      alive: true,
+      isDefender,
+      deathTimer: 0,
+      respawnCooldown: 0,
+      hitFlash: 0,
+      state: 'patrol',
+      curNode: nodeIdx,
+      targetNode: nodeIdx,
+      investigatePos: null,
+      losTimer: Math.random() * 0.25,
+      hasLos: false,
+      reactionTimer: 0.45,
+      fireTimer: 0.5 + Math.random() * 0.6,
+      strafeDir: Math.random() < 0.5 ? -1 : 1,
+      strafeTimer: 1.5,
+      spottedTimer: 0,
+      mfTimer: 0,
+      walkPhase: Math.random() * Math.PI * 2,
+      skill: isDefender ? 0.68 : 0.48,
+    };
+  }
+
+  _relocateBot(bot, nodeIdx) {
+    const [px, pz] = this.nodes[nodeIdx] || [-20, 40];
+    bot.pos.set(px, this.mapData.ground_y, pz);
+    bot.hp = 100;
+    bot.alive = true;
+    bot.deathTimer = 0;
+    bot.respawnCooldown = 0;
+    bot.state = 'patrol';
+    bot.curNode = nodeIdx;
+    bot.targetNode = nodeIdx;
+    bot.investigatePos = null;
+    bot.hasLos = false;
+    bot.spottedTimer = 0;
+    bot.visual.mf.visible = false;
+    bot.visual.bodyGroup.rotation.x = 0;
+    bot.visual.bodyGroup.position.y = 0;
+    bot.visual.root.visible = true;
+    bot.visual.root.position.copy(bot.pos);
+  }
+
+  startMission(poolCount = 9) {
+    this._clearBots();
+    const start = this.mapData.ct_spawn.pos;
+    const pVec = new THREE.Vector3(start[0], start[1], start[2]);
+
+    // First 2 bots guaranteed up Barrow St (35-90m away) for immediate action
+    for (let i = 0; i < poolCount; i++) {
+      const minD = i < 2 ? 36 : 55;
+      const maxD = i < 2 ? 92 : 175;
+      const nIdx = this._pickAheadWaypoint(pVec, minD, maxD, true);
+      this.bots.push(this._makeBot(i, nIdx, false));
+    }
+  }
+
+  spawnSpireDefenders() {
+    if (this.spireDefendersSpawned) return;
+    this.spireDefendersSpawned = true;
+    const spire = this.mapData.spire_goal.pos;
+    const candidates = [];
+    for (let i = 0; i < this.nodes.length; i++) {
+      const [nx, nz] = this.nodes[i];
+      const d = Math.hypot(nx - spire[0], nz - spire[2]);
+      if (d >= 16 && d <= 85) candidates.push(i);
+    }
+    for (let k = 0; k < 4; k++) {
+      const nIdx = candidates.length > 0
+        ? candidates[Math.floor(Math.random() * candidates.length)]
+        : this._nearestWaypoint(spire[0], spire[2]);
+      this.bots.push(this._makeBot(this.bots.length, nIdx, true));
     }
   }
 
@@ -175,7 +209,7 @@ export class BotManager {
     return n;
   }
 
-  alertAt(pos, radius = 45) {
+  alertAt(pos, radius = 48) {
     for (const b of this.bots) {
       if (!b.alive) continue;
       if (Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z) <= radius) {
@@ -183,7 +217,7 @@ export class BotManager {
           b.state = 'investigate';
           b.investigatePos = { x: pos.x, z: pos.z };
         }
-        b.spottedTimer = Math.max(b.spottedTimer, 2.2);
+        b.spottedTimer = Math.max(b.spottedTimer, 2.5);
       }
     }
   }
@@ -199,6 +233,7 @@ export class BotManager {
       bot.hp = 0;
       bot.alive = false;
       bot.deathTimer = 0.001;
+      bot.respawnCooldown = 5.5;
       bot.visual.mf.visible = false;
       return { killed: true, headshot: part === 'head' };
     }
@@ -223,9 +258,15 @@ export class BotManager {
 
   update(dt, playerPos, playerSpeed, playerIsRunning, onBotShot) {
     const eyeY = this.mapData.ground_y + 1.56;
+    const spire = this.mapData.spire_goal.pos;
+    const distToSpire = Math.hypot(spire[0] - playerPos.x, spire[2] - playerPos.z);
+
+    // Spawn 4 Final Defenders around O'Connell St when approaching The Spire!
+    if (distToSpire <= 260 && !this.spireDefendersSpawned) {
+      this.spawnSpireDefenders();
+    }
 
     for (const bot of this.bots) {
-      // Hit flash decay
       if (bot.hitFlash > 0) {
         bot.hitFlash = Math.max(0, bot.hitFlash - dt);
         for (let i = 0; i < bot.visual.materials.length; i++) {
@@ -239,8 +280,30 @@ export class BotManager {
           bot.visual.bodyGroup.rotation.x = bot.deathTimer * (Math.PI * 0.48);
           bot.visual.bodyGroup.position.y = -bot.deathTimer * 0.14;
         }
+        // Recycle non-defender bots ahead toward The Spire
+        if (!bot.isDefender && distToSpire > 90) {
+          bot.respawnCooldown -= dt;
+          if (bot.respawnCooldown <= 0) {
+            const nextNode = this._pickAheadWaypoint(playerPos, 62, 145, true);
+            this._relocateBot(bot, nextNode);
+          }
+        }
         continue;
       }
+
+      const dxP = playerPos.x - bot.pos.x;
+      const dzP = playerPos.z - bot.pos.z;
+      const distP = Math.hypot(dxP, dzP);
+
+      // Recycle alive non-defender bots left far behind (> 195m) ahead toward The Spire
+      if (!bot.isDefender && distP > 195 && distToSpire > 95) {
+        const nextNode = this._pickAheadWaypoint(playerPos, 58, 140, true);
+        this._relocateBot(bot, nextNode);
+        continue;
+      }
+
+      // Cull rendering for very distant bots
+      bot.visual.root.visible = distP <= 165;
 
       if (bot.spottedTimer > 0) bot.spottedTimer = Math.max(0, bot.spottedTimer - dt);
       if (bot.mfTimer > 0) {
@@ -248,13 +311,9 @@ export class BotManager {
         if (bot.mfTimer <= 0) bot.visual.mf.visible = false;
       }
 
-      const dxP = playerPos.x - bot.pos.x;
-      const dzP = playerPos.z - bot.pos.z;
-      const distP = Math.hypot(dxP, dzP);
-
-      // Sound awareness: running (outer circle) heard from 36m; walking (inner circle) stays quiet down to 6m!
+      // Sound awareness: running (outer ring) heard from 38m; walking/crouching stays quiet
       if (playerSpeed > 0.5) {
-        const hearDist = playerIsRunning ? 36.0 : 6.0;
+        const hearDist = playerIsRunning ? 38.0 : 6.0;
         if (distP <= hearDist && bot.state === 'patrol') {
           bot.state = 'investigate';
           bot.investigatePos = { x: playerPos.x, z: playerPos.z };
@@ -262,7 +321,7 @@ export class BotManager {
         }
       }
 
-      // Line of sight check every 0.25s
+      // LOS check every 0.25s
       bot.losTimer -= dt;
       if (bot.losTimer <= 0) {
         bot.losTimer = 0.25;
@@ -290,11 +349,7 @@ export class BotManager {
       let moveX = 0, moveZ = 0, moveSpeed = 0;
 
       if (bot.state === 'combat' && bot.hasLos) {
-        // Face player
-        const desiredYaw = Math.atan2(-dxP, -dzP);
-        bot.yaw = desiredYaw;
-
-        // Tactical strafe when engaged
+        bot.yaw = Math.atan2(-dxP, -dzP);
         bot.strafeTimer -= dt;
         if (bot.strafeTimer <= 0) {
           bot.strafeTimer = 1.0 + Math.random() * 1.4;
@@ -302,17 +357,14 @@ export class BotManager {
         }
         const nx = distP > 0.01 ? dxP / distP : 0;
         const nz = distP > 0.01 ? dzP / distP : -1;
-        const rx = -nz * bot.strafeDir;
-        const rz = nx * bot.strafeDir;
-        moveX = rx;
-        moveZ = rz;
+        moveX = -nz * bot.strafeDir;
+        moveZ = nx * bot.strafeDir;
         moveSpeed = 2.0;
 
-        // Shooting logic (fair reaction time & spread for mobile play)
         bot.reactionTimer -= dt;
         bot.fireTimer -= dt;
         if (bot.reactionTimer <= 0 && bot.fireTimer <= 0) {
-          bot.fireTimer = 0.58 + Math.random() * 0.55 - bot.skill * 0.18;
+          bot.fireTimer = 0.62 + Math.random() * 0.58 - bot.skill * 0.16;
           bot.visual.mf.visible = true;
           bot.mfTimer = 0.055;
           bot.spottedTimer = 3.5;
@@ -324,25 +376,24 @@ export class BotManager {
             y: playerPos.y - 0.25 + (Math.random() - 0.5) * spread * distP * 0.6,
             z: playerPos.z + (Math.random() - 0.5) * spread * distP,
           };
-          const hitProb = Math.max(0.08, Math.min(0.46, 0.42 * bot.skill - distP * 0.0045));
+          const hitProb = Math.max(0.08, Math.min(0.44, 0.40 * bot.skill - distP * 0.0042));
           const hitsPlayer = Math.random() < hitProb;
-          const dmg = hitsPlayer ? Math.round(9 + Math.random() * 8) : 0;
+          const dmg = hitsPlayer ? Math.round(8 + Math.random() * 7) : 0;
           if (onBotShot) onBotShot(bot, start, end, hitsPlayer, dmg);
         }
       } else {
-        // Navigate waypoint graph toward investigatePos or roam patrol
         const tgt = this.nodes[bot.targetNode];
         if (tgt) {
           const tdx = tgt[0] - bot.pos.x;
           const tdz = tgt[1] - bot.pos.z;
           const td = Math.hypot(tdx, tdz);
-          if (td < 2.2) {
+          if (td < 2.5) {
             bot.curNode = bot.targetNode;
             bot.targetNode = this._pickNextNode(bot, bot.state === 'investigate' ? bot.investigatePos : null);
           } else {
             moveX = tdx / td;
             moveZ = tdz / td;
-            moveSpeed = bot.state === 'investigate' ? 3.5 : 2.35;
+            moveSpeed = bot.state === 'investigate' ? 3.8 : 2.5;
             bot.yaw = Math.atan2(-moveX, -moveZ);
           }
         }
@@ -350,8 +401,7 @@ export class BotManager {
 
       if (moveSpeed > 0.1) {
         const res = this.collider.resolveCircleMove(
-          bot.pos.x,
-          bot.pos.z,
+          bot.pos.x, bot.pos.z,
           bot.pos.x + moveX * moveSpeed * dt,
           bot.pos.z + moveZ * moveSpeed * dt,
           0.45

@@ -285,4 +285,50 @@ export class CSAudio {
       o.start(st); o.stop(st + 0.30);
     });
   }
+
+  playHeal() {
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    // Soft medical syringe hiss
+    const n = this._noise();
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'highpass';
+    f.frequency.setValueAtTime(2200, t);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.001, t);
+    ng.gain.linearRampToValueAtTime(0.10, t + 0.02);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    n.connect(f); f.connect(ng); ng.connect(this.ctx.destination);
+    n.start(t); n.stop(t + 0.24);
+    // Warm ascending heal chime
+    [523.25, 783.99].forEach((freq, idx) => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sine';
+      const st = t + idx * 0.09;
+      o.frequency.setValueAtTime(freq, st);
+      g.gain.setValueAtTime(0.001, st);
+      g.gain.linearRampToValueAtTime(0.14, st + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, st + 0.26);
+      o.connect(g); g.connect(this.ctx.destination);
+      o.start(st); o.stop(st + 0.28);
+    });
+  }
+
+  playAmmoPickup() {
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    this.playReloadStep('in');
+    setTimeout(() => this.playReloadStep('rack'), 90);
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(340, t + 0.04);
+    o.frequency.linearRampToValueAtTime(510, t + 0.14);
+    g.gain.setValueAtTime(0.001, t + 0.04);
+    g.gain.linearRampToValueAtTime(0.10, t + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    o.connect(g); g.connect(this.ctx.destination);
+    o.start(t + 0.04); o.stop(t + 0.20);
+  }
 }

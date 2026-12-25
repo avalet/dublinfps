@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0b131c" />
+  <title>DE_DUBLIN — Counter-Strike 3D</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/build/three.module.min.js",
+      "three/addons/": "./vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Loading Overlay -->
+  <div id="loading-screen" class="overlay">
+    <div class="card">
+      <div class="kicker">GRAND CANAL DOCK &bull; DUBLIN 4 &bull; 3D FPS</div>
+      <h1 class="title">DE_DUBLIN</h1>
+      <p class="subtitle">Loading Barrow Street, 3-Way Skybridge &amp; Bolands Mills…</p>
+      <div class="progress-track">
+        <div id="load-bar" class="progress-fill"></div>
+      </div>
+      <div id="load-status" class="load-status">Initializing map… 0%</div>
+    </div>
+  </div>
+
+  <!-- Title Overlay (live orbit over Barrow Street & Skybridge) -->
+  <div id="title-screen" class="overlay hidden">
+    <div class="card title-card">
+      <div class="kicker">COUNTER-STRIKE STYLE &bull; BUILT FOR PHONE</div>
+      <h1 class="title">DE_DUBLIN</h1>
+      <p class="subtitle">Barrow Street &bull; Google HQ &bull; Bolands Mills</p>
+      <div class="control-legend">
+        <span><b>Pan Screen</b> Look</span>
+        <span><b>Tap</b> Shoot</span>
+        <span><b>Left Stick</b> Inner Walk / Outer Run</span>
+        <span><b>Right Stick</b> Hold for Weapons</span>
+        <span><b>Reload</b> Auto-appears when needed</span>
+      </div>
+    </div>
+    <button id="btn-deploy" class="btn-deploy">DEPLOY TO DUBLIN (CT)</button>
+  </div>
+
+  <!-- AWP Scope Overlay -->
+  <div id="scope-overlay" class="scope-overlay hidden">
+    <div class="scope-vignette"></div>
+    <div class="scope-line-h"></div>
+    <div class="scope-line-v"></div>
+    <div class="scope-dot"></div>
+  </div>
+
+  <!-- Damage Vignette & Directional Arc -->
+  <div id="damage-flash" class="damage-flash"></div>
+  <div id="damage-arc" class="damage-arc"></div>
+
+  <!-- In-Game HUD -->
+  <div id="hud" class="hud hidden">
+    <!-- Top Left: Circular Rotating CS Radar -->
+    <div id="radar-wrap" class="radar-wrap" title="Tap to toggle Satellite / Street Map">
+      <canvas id="radar" width="128" height="128"></canvas>
+      <div class="radar-ring"></div>
+      <div id="radar-tag" class="radar-tag">SAT</div>
+    </div>
+
+    <!-- Top Center: CS Match Scoreboard -->
+    <div class="scoreboard">
+      <div class="score-team ct">
+        <span class="team-lbl">CT</span>
+        <span id="score-ct" class="team-num">0</span>
+      </div>
+      <div class="score-mid">
+        <div id="round-timer" class="round-timer">1:45</div>
+        <div id="hostiles-chip" class="hostiles-chip">5 HOSTILES</div>
+      </div>
+      <div class="score-team t">
+        <span id="score-t" class="team-num">0</span>
+        <span class="team-lbl">T</span>
+      </div>
+    </div>
+
+    <!-- Top Right: Utility Buttons + Kill Feed -->
+    <div class="top-right-wrap">
+      <div class="hud-btns">
+        <button id="btn-touch-toggle" class="icon-btn" title="Toggle Touch Controls">📱</button>
+        <button id="btn-time" class="icon-btn" title="Cycle Time of Day">☀</button>
+        <button id="btn-mute" class="icon-btn" title="Toggle Audio">🔊</button>
+        <button id="btn-restart" class="icon-btn" title="Restart Match">↻</button>
+      </div>
+      <div id="kill-feed" class="kill-feed"></div>
+    </div>
+
+    <!-- Center Dynamic CS Crosshair + Hitmarker -->
+    <div id="crosshair" class="crosshair">
+      <span class="ch-line ch-top"></span>
+      <span class="ch-line ch-bot"></span>
+      <span class="ch-line ch-left"></span>
+      <span class="ch-line ch-right"></span>
+      <span class="ch-dot"></span>
+      <div id="hitmarker" class="hitmarker"></div>
+    </div>
+
+    <!-- Reload Center Bar (subtle during active reload) -->
+    <div id="reload-bar-wrap" class="reload-bar-wrap hidden">
+      <div class="reload-bar-track"><div id="reload-bar-fill" class="reload-bar-fill"></div></div>
+      <div class="reload-bar-txt">RELOADING…</div>
+    </div>
+
+    <!-- Round Outcome Banner -->
+    <div id="round-banner" class="round-banner hidden">
+      <div id="banner-title" class="banner-title">COUNTER-TERRORISTS WIN</div>
+      <div id="banner-sub" class="banner-sub">Next round in 3s…</div>
+    </div>
+
+    <!-- Bottom Center: Compact CS Health / Armor / Ammo Bar -->
+    <div class="vitals-bar">
+      <div class="vital-pill hp">
+        <span class="v-lbl">HP</span>
+        <span id="hp-val" class="v-num">100</span>
+      </div>
+      <div class="vital-pill armor">
+        <span class="v-lbl">AR</span>
+        <span id="armor-val" class="v-num">100</span>
+      </div>
+      <div class="vital-pill ammo">
+        <span id="weapon-hud-name" class="v-lbl">M4A4</span>
+        <span id="ammo-val" class="v-num">30<small>/90</small></span>
+      </div>
+    </div>
+
+    <!-- Touch Controls Layer (always active on touch devices, toggleable on desktop) -->
+    <div id="touch-ui" class="touch-ui hidden">
+      <!-- Big Left Dual-Ring Movement Joystick (Inner = WALK, Outer = RUN) -->
+      <div id="move-joy" class="move-joy">
+        <div class="joy-outer-ring">
+          <span class="ring-lbl outer-lbl">RUN</span>
+          <div class="joy-inner-ring">
+            <span class="ring-lbl inner-lbl">WALK</span>
+          </div>
+          <div id="move-knob" class="move-knob"></div>
+        </div>
+        <div id="move-state-badge" class="move-state-badge">IDLE</div>
+      </div>
+
+      <!-- Contextual Reload Button (ONLY visible when ammo < magSize & reserve > 0) -->
+      <button id="btn-reload" class="ctx-btn reload-btn hidden" aria-label="Reload">
+        <svg class="reload-svg" viewBox="0 0 72 72">
+          <circle class="rs-bg" cx="36" cy="36" r="32"></circle>
+          <circle id="reload-ring-fg" class="rs-fg" cx="36" cy="36" r="32"></circle>
+        </svg>
+        <span id="reload-btn-txt" class="reload-btn-txt">↻<small>RLD</small></span>
+      </button>
+
+      <!-- Contextual Scope Button (ONLY visible when AWP equipped) -->
+      <button id="btn-scope" class="ctx-btn scope-btn hidden" aria-label="Scope">
+        <span>◎<small>ZOOM</small></span>
+      </button>
+
+      <!-- Right-Side 4-Way Radial Weapon Joystick -->
+      <div id="weapon-joy" class="weapon-joy">
+        <div class="w-options">
+          <div class="w-opt w-up" data-dir="up" data-weapon="m4a4">
+            <span class="w-opt-ico">▲</span>
+            <span class="w-opt-name">M4A4</span>
+          </div>
+          <div class="w-opt w-left" data-dir="left" data-weapon="deagle">
+            <span class="w-opt-ico">◀</span>
+            <span class="w-opt-name">DEAGLE</span>
+          </div>
+          <div class="w-opt w-right" data-dir="right" data-weapon="awp">
+            <span class="w-opt-ico">▶</span>
+            <span class="w-opt-name">AWP</span>
+          </div>
+          <div class="w-opt w-down" data-dir="down" data-weapon="knife">
+            <span class="w-opt-ico">▼</span>
+            <span class="w-opt-name">KNIFE</span>
+          </div>
+        </div>
+        <div id="weapon-knob" class="weapon-knob">
+          <span id="weapon-knob-lbl">M4A4</span>
+          <small>HOLD</small>
+        </div>
+      </div>
+    </div>
+
+    <!-- Compact Desktop Controls Hint -->
+    <div id="desktop-hint" class="desktop-hint">
+      WASD Move (Shift Walk) &bull; Drag/Click Aim &amp; Shoot &bull; R Reload &bull; 1-4 Weapons &bull; RMB Scope &bull; 📱 Test Phone UI
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

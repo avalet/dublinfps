@@ -371,10 +371,14 @@ html, body {
   height: 0;
   pointer-events: none;
   --gap: 6px;
+  --ch-color: #4ade80;
+}
+.crosshair.aiming {
+  --ch-color: #38bdf8;
 }
 .ch-line {
   position: absolute;
-  background: #4ade80;
+  background: var(--ch-color);
   box-shadow: 0 0 2px #000, 0 0 4px rgba(0, 0, 0, 0.85);
 }
 .ch-top { width: 2px; height: 9px; left: -1px; bottom: var(--gap); }
@@ -387,7 +391,7 @@ html, body {
   height: 2px;
   left: -1px;
   top: -1px;
-  background: #4ade80;
+  background: var(--ch-color);
   box-shadow: 0 0 2px #000;
 }
 
@@ -644,8 +648,10 @@ html, body {
 }
 
 .reload-btn {
-  right: max(22px, env(safe-area-inset-right));
-  bottom: max(188px, calc(env(safe-area-inset-bottom) + 188px));
+  right: max(98px, calc(env(safe-area-inset-right) + 98px));
+  bottom: max(196px, calc(env(safe-area-inset-bottom) + 196px));
+  width: 62px;
+  height: 62px;
   border-color: var(--t);
 }
 .reload-btn.urgent {
@@ -676,23 +682,114 @@ html, body {
   stroke-dashoffset: 201.06;
 }
 
-.scope-btn {
-  right: max(106px, calc(env(safe-area-inset-right) + 106px));
-  bottom: max(188px, calc(env(safe-area-inset-bottom) + 188px));
-  width: 62px;
-  height: 62px;
+.aim-btn {
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(196px, calc(env(safe-area-inset-bottom) + 196px));
+  width: 60px;
+  height: 60px;
   border-color: var(--ct);
 }
-.scope-btn.active {
-  background: rgba(2, 132, 199, 0.88);
+.aim-btn.active {
+  background: rgba(2, 132, 199, 0.92);
   border-color: #fff;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.7);
 }
+
+/* 2b. Vertical Up/Down Stance & Jump Joystick */
+.stance-joy {
+  position: fixed;
+  right: max(196px, calc(env(safe-area-inset-right) + 196px));
+  bottom: max(88px, calc(env(safe-area-inset-bottom) + 88px));
+  width: 62px;
+  height: 62px;
+  margin-right: -31px;
+  margin-bottom: -31px;
+  pointer-events: auto;
+  touch-action: none;
+}
+.stance-knob {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(28, 44, 58, 0.92), rgba(11, 18, 26, 0.95));
+  border: 2.5px solid var(--walk);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  color: #fff;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  z-index: 3;
+}
+.stance-joy.open .stance-knob {
+  border-color: #fff;
+  background: radial-gradient(circle at 35% 30%, rgba(14, 116, 144, 0.95), rgba(11, 20, 30, 0.95));
+}
+.st-arrows { font-size: 7px; letter-spacing: 0.1em; color: var(--walk); line-height: 1; }
+.st-lbl { font-size: 9px; font-weight: 900; letter-spacing: 0.08em; line-height: 1.05; }
+.st-dots { display: flex; gap: 3px; margin-top: 2px; }
+.st-dots i {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+}
+.st-dots[data-stance="stand"] i:nth-child(1),
+.st-dots[data-stance="stand"] i:nth-child(2),
+.st-dots[data-stance="stand"] i:nth-child(3) { background: var(--emerald); }
+.st-dots[data-stance="crouch"] i:nth-child(2),
+.st-dots[data-stance="crouch"] i:nth-child(3) { background: var(--walk); }
+.st-dots[data-stance="kneel"] i:nth-child(3) { background: var(--t); }
+
+.st-options {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.st-opt {
+  position: absolute;
+  width: 64px;
+  height: 40px;
+  margin-left: -32px;
+  margin-top: -20px;
+  border-radius: 10px;
+  background: rgba(11, 18, 26, 0.92);
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #e2e8f0;
+  opacity: 0;
+  transform: translate(0, 0) scale(0.5);
+  transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.15), opacity 0.12s ease, border-color 0.08s, background 0.08s;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+.st-opt-ico { font-size: 9px; line-height: 1; color: var(--walk); }
+.st-opt-name { font-size: 9px; font-weight: 900; letter-spacing: 0.08em; margin-top: 2px; }
+.st-opt.disabled { opacity: 0.38 !important; }
+.weapon-joy.open ~ .stance-joy { opacity: 0.45; }
+
+.stance-joy.open .st-opt { opacity: 1; }
+.stance-joy.open .st-up { transform: translate(0, -60px) scale(1); }
+.stance-joy.open .st-down { transform: translate(0, 60px) scale(1); }
+.stance-joy.open .st-opt.selected {
+  background: rgba(14, 165, 233, 0.95);
+  border-color: #fff;
+  color: #fff;
+}
+.stance-joy.open .st-up.selected { transform: translate(0, -60px) scale(1.12); }
+.stance-joy.open .st-down.selected { transform: translate(0, 60px) scale(1.12); }
 
 /* 3. Right-Side 4-Way Radial Weapon Joystick */
 .weapon-joy {
   position: fixed;
   right: max(84px, calc(env(safe-area-inset-right) + 84px));
-  bottom: max(84px, calc(env(safe-area-inset-bottom) + 84px));
+  bottom: max(80px, calc(env(safe-area-inset-bottom) + 80px));
   width: 78px;
   height: 78px;
   margin-right: -39px;
@@ -783,19 +880,21 @@ html, body {
   .radar-wrap { width: 92px; height: 92px; }
   .move-joy { width: 148px; height: 148px; left: max(14px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); }
   .move-knob { width: 52px; height: 52px; }
-  .vitals-bar { bottom: max(194px, calc(env(safe-area-inset-bottom) + 194px)); left: max(14px, env(safe-area-inset-left)); transform: none; flex-direction: column; gap: 4px; }
+  .vitals-bar { bottom: max(188px, calc(env(safe-area-inset-bottom) + 188px)); left: max(14px, env(safe-area-inset-left)); transform: none; flex-direction: column; gap: 4px; }
   .vital-pill { padding: 4px 10px; }
   .v-num { font-size: 15px; }
-  .weapon-joy { right: max(84px, calc(env(safe-area-inset-right) + 84px)); bottom: max(84px, calc(env(safe-area-inset-bottom) + 84px)); }
-  .reload-btn { bottom: max(206px, calc(env(safe-area-inset-bottom) + 206px)); right: max(18px, env(safe-area-inset-right)); }
-  .scope-btn { bottom: max(206px, calc(env(safe-area-inset-bottom) + 206px)); right: max(98px, calc(env(safe-area-inset-right) + 98px)); }
+  .weapon-joy { right: max(80px, calc(env(safe-area-inset-right) + 80px)); bottom: max(82px, calc(env(safe-area-inset-bottom) + 82px)); }
+  .stance-joy { right: max(48px, calc(env(safe-area-inset-right) + 48px)); bottom: max(238px, calc(env(safe-area-inset-bottom) + 238px)); }
+  .aim-btn { right: max(112px, calc(env(safe-area-inset-right) + 112px)); bottom: max(208px, calc(env(safe-area-inset-bottom) + 208px)); width: 60px; height: 60px; }
+  .reload-btn { right: max(18px, env(safe-area-inset-right)); bottom: max(336px, calc(env(safe-area-inset-bottom) + 336px)); width: 64px; height: 64px; }
 }
 
 @media (max-height: 460px) and (orientation: landscape) {
   .radar-wrap { width: 88px; height: 88px; }
   .move-joy { width: 152px; height: 152px; bottom: max(14px, env(safe-area-inset-bottom)); }
-  .weapon-joy { right: max(86px, calc(env(safe-area-inset-right) + 86px)); bottom: max(80px, calc(env(safe-area-inset-bottom) + 80px)); }
-  .reload-btn { bottom: max(184px, calc(env(safe-area-inset-bottom) + 184px)); right: max(18px, env(safe-area-inset-right)); width: 64px; height: 64px; }
-  .scope-btn { bottom: max(184px, calc(env(safe-area-inset-bottom) + 184px)); right: max(92px, calc(env(safe-area-inset-right) + 92px)); width: 58px; height: 58px; }
+  .weapon-joy { right: max(84px, calc(env(safe-area-inset-right) + 84px)); bottom: max(80px, calc(env(safe-area-inset-bottom) + 80px)); }
+  .stance-joy { right: max(196px, calc(env(safe-area-inset-right) + 196px)); bottom: max(88px, calc(env(safe-area-inset-bottom) + 88px)); }
+  .aim-btn { right: max(22px, env(safe-area-inset-right)); bottom: max(196px, calc(env(safe-area-inset-bottom) + 196px)); width: 60px; height: 60px; }
+  .reload-btn { right: max(98px, calc(env(safe-area-inset-right) + 98px)); bottom: max(196px, calc(env(safe-area-inset-bottom) + 196px)); width: 62px; height: 62px; }
   .vitals-bar { bottom: max(8px, env(safe-area-inset-bottom)); }
 }

@@ -220,7 +220,7 @@ export class CSAudio {
     }
   }
 
-  playFootstep(isRunning = false) {
+  playFootstep(isRunning = false, quietMult = 1.0) {
     if (!this._ready()) return;
     const t = this.ctx.currentTime;
     const n = this._noise();
@@ -228,10 +228,25 @@ export class CSAudio {
     f.type = 'lowpass';
     f.frequency.setValueAtTime(isRunning ? 520 : 260, t);
     const g = this.ctx.createGain();
-    g.gain.setValueAtTime(isRunning ? 0.11 : 0.038, t);
+    g.gain.setValueAtTime((isRunning ? 0.11 : 0.038) * quietMult, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + (isRunning ? 0.075 : 0.055));
     n.connect(f); f.connect(g); g.connect(this.ctx.destination);
     n.start(t); n.stop(t + 0.09);
+  }
+
+  playLand() {
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(110, t);
+    o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
+    g.gain.setValueAtTime(0.18, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+    o.connect(g); g.connect(this.ctx.destination);
+    o.start(t); o.stop(t + 0.14);
+    this.playFootstep(true, 0.9);
   }
 
   playEquip() {

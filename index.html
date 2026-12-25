@@ -41,10 +41,11 @@
       <p class="subtitle">Barrow Street &bull; Google HQ &bull; Bolands Mills</p>
       <div class="control-legend">
         <span><b>Pan Screen</b> Look</span>
-        <span><b>Tap</b> Shoot</span>
+        <span><b>Double-Tap</b> Shoot</span>
         <span><b>Left Stick</b> Inner Walk / Outer Run</span>
+        <span><b>Aim Button</b> ADS / Scope</span>
+        <span><b>Stance Stick</b> Up=Stand/Jump &bull; Down=Crouch/Kneel</span>
         <span><b>Right Stick</b> Hold for Weapons</span>
-        <span><b>Reload</b> Auto-appears when needed</span>
       </div>
     </div>
     <button id="btn-deploy" class="btn-deploy">DEPLOY TO DUBLIN (CT)</button>
@@ -159,10 +160,31 @@
         <span id="reload-btn-txt" class="reload-btn-txt">↻<small>RLD</small></span>
       </button>
 
-      <!-- Contextual Scope Button (ONLY visible when AWP equipped) -->
-      <button id="btn-scope" class="ctx-btn scope-btn hidden" aria-label="Scope">
-        <span>◎<small>ZOOM</small></span>
+      <!-- Contextual Aim / ADS Button (visible for M4A4, Deagle, AWP; hidden on Knife) -->
+      <button id="btn-aim" class="ctx-btn aim-btn" aria-label="Aim">
+        <span>⌖<small>AIM</small></span>
       </button>
+
+      <!-- Vertical Up/Down Stance & Jump Joystick (STAND / CROUCH / KNEEL + JUMP) -->
+      <div id="stance-joy" class="stance-joy">
+        <div class="st-options">
+          <div id="st-up-opt" class="st-opt st-up">
+            <span class="st-opt-ico">▲</span>
+            <span id="st-up-lbl" class="st-opt-name">JUMP</span>
+          </div>
+          <div id="st-down-opt" class="st-opt st-down">
+            <span class="st-opt-ico">▼</span>
+            <span id="st-down-lbl" class="st-opt-name">CROUCH</span>
+          </div>
+        </div>
+        <div id="stance-knob" class="stance-knob">
+          <span class="st-arrows">▲▼</span>
+          <span id="stance-lbl" class="st-lbl">STAND</span>
+          <div id="stance-dots" class="st-dots" data-stance="stand">
+            <i></i><i></i><i></i>
+          </div>
+        </div>
+      </div>
 
       <!-- Right-Side 4-Way Radial Weapon Joystick -->
       <div id="weapon-joy" class="weapon-joy">
@@ -193,7 +215,7 @@
 
     <!-- Compact Desktop Controls Hint -->
     <div id="desktop-hint" class="desktop-hint">
-      WASD Move (Shift Walk) &bull; Drag/Click Aim &amp; Shoot &bull; R Reload &bull; 1-4 Weapons &bull; RMB Scope &bull; 📱 Test Phone UI
+      WASD Move (Shift Walk) &bull; Space Jump &bull; C Crouch/Kneel &bull; Drag/Click Aim &amp; Shoot &bull; RMB ADS &bull; R Reload &bull; 1-4 Weapons
     </div>
   </div>
 

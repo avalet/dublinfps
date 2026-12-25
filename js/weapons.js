@@ -21,6 +21,10 @@ export const WEAPON_DEFS = {
     recoilKick: 0.032,
     range: 220,
     hasScope: false,
+    canAim: true,
+    aimFov: 46,
+    aimSpreadMult: 0.52,
+    aimPos: [0, -0.068, -0.24],
     noAmmo: false,
   },
   deagle: {
@@ -42,6 +46,10 @@ export const WEAPON_DEFS = {
     recoilKick: 0.045,
     range: 180,
     hasScope: false,
+    canAim: true,
+    aimFov: 54,
+    aimSpreadMult: 0.52,
+    aimPos: [0, -0.056, -0.26],
     noAmmo: false,
   },
   awp: {
@@ -64,6 +72,10 @@ export const WEAPON_DEFS = {
     recoilKick: 0.075,
     range: 340,
     hasScope: true,
+    canAim: true,
+    aimFov: 22,
+    aimSpreadMult: 0.52,
+    aimPos: [0, -0.086, -0.22],
     noAmmo: false,
   },
   knife: {
@@ -85,6 +97,10 @@ export const WEAPON_DEFS = {
     recoilKick: 0.015,
     range: 2.8,
     hasScope: false,
+    canAim: false,
+    aimFov: 72,
+    aimSpreadMult: 1.0,
+    aimPos: [0.24, -0.19, -0.34],
     noAmmo: true,
   },
 };
@@ -298,7 +314,8 @@ export class WeaponSystem {
     this.resetAmmo();
 
     this.currentId = 'm4a4';
-    this.scoped = false;
+    this.aiming = false;
+    this.aimBlend = 0;
     this.cooldown = 0;
     this.reloadTimer = 0;
     this.reloadDuration = 0;
@@ -335,7 +352,12 @@ export class WeaponSystem {
     this.reloadTimer = 0;
     this.reloadStage = 0;
     this.burstRemaining = 0;
-    this.scoped = false;
+    this.aiming = false;
+    this.aimBlend = 0;
+  }
+
+  get scoped() {
+    return this.aiming && this.def.hasScope;
   }
 
   get def() {
@@ -365,7 +387,8 @@ export class WeaponSystem {
     if (!WEAPON_DEFS[id]) return false;
     const changed = this.currentId !== id || silent;
     this.currentId = id;
-    this.scoped = false;
+    this.aiming = false;
+    this.aimBlend = 0;
     this.reloadTimer = 0;
     this.reloadStage = 0;
     this.burstRemaining = 0;
@@ -376,20 +399,28 @@ export class WeaponSystem {
     return changed;
   }
 
-  toggleScope() {
-    if (!this.def.hasScope || this.isReloading) {
-      this.scoped = false;
+  setAim(on) {
+    if (!this.def.canAim || this.isReloading) {
+      this.aiming = false;
       return false;
     }
-    this.scoped = !this.scoped;
-    return this.scoped;
+    this.aiming = !!on;
+    return this.aiming;
+  }
+
+  toggleAim() {
+    return this.setAim(!this.aiming);
+  }
+
+  toggleScope() {
+    return this.toggleAim();
   }
 
   startReload(audio) {
     const d = this.def;
     const s = this.ammoState;
     if (d.noAmmo || this.isReloading || s.ammo >= d.magSize || s.reserve <= 0) return false;
-    this.scoped = false;
+    this.aiming = false;
     this.burstRemaining = 0;
     this.reloadDuration = d.reloadTime;
     this.reloadTimer = d.reloadTime;
@@ -557,19 +588,27 @@ export class WeaponSystem {
     const reloadTilt = this.isReloading ? Math.sin(this.reloadProgress * Math.PI) * 0.55 : 0;
 
     // Hide viewmodel when looking down AWP sniper scope
-    this.rig.visible = !(this.currentId === 'awp' && this.scoped);
+    this.rig.visible = !this.scoped;
+
+    // Smooth ADS/aim blend (0 = hip, 1 = aiming down sights)
+    const targetAim = this.aiming && !this.isReloading ? 1 : 0;
+    this.aimBlend += (targetAim - this.aimBlend) * Math.min(1, dt * 15);
+    const ab = this.aimBlend;
 
     const baseX = this.currentId === 'knife' ? 0.24 : 0.22;
     const baseY = this.currentId === 'deagle' ? -0.17 : -0.19;
     const baseZ = this.currentId === 'knife' ? -0.34 : -0.30;
+    const aimPos = this.def.aimPos || [baseX, baseY, baseZ];
+    const bobScale = 1 - ab * 0.78;
+    const recoilScale = 1 - ab * 0.45;
 
     this.rig.position.set(
-      baseX + bobX - Math.sin(this.knifeSwing * Math.PI) * 0.18,
-      baseY - bobY - equipDrop - reloadDip,
-      baseZ + this.recoilZ - Math.sin(this.knifeSwing * Math.PI) * 0.12
+      baseX + (aimPos[0] - baseX) * ab + bobX * bobScale - Math.sin(this.knifeSwing * Math.PI) * 0.18,
+      baseY + (aimPos[1] - baseY) * ab - bobY * bobScale - equipDrop - reloadDip,
+      baseZ + (aimPos[2] - baseZ) * ab + this.recoilZ * recoilScale - Math.sin(this.knifeSwing * Math.PI) * 0.12
     );
     this.rig.rotation.set(
-      this.recoilPitch - reloadTilt * 0.45 - Math.sin(this.knifeSwing * Math.PI) * 0.35,
+      this.recoilPitch * recoilScale - reloadTilt * 0.45 - Math.sin(this.knifeSwing * Math.PI) * 0.35,
       Math.sin(this.knifeSwing * Math.PI) * 0.85,
       reloadTilt * 0.6
     );

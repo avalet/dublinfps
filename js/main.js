@@ -59,7 +59,16 @@ const moveStateBadge = document.getElementById('move-state-badge');
 const btnReload = document.getElementById('btn-reload');
 const reloadRingFg = document.getElementById('reload-ring-fg');
 const reloadBtnTxt = document.getElementById('reload-btn-txt');
-const btnScope = document.getElementById('btn-scope');
+const btnAim = document.getElementById('btn-aim');
+
+const stanceJoy = document.getElementById('stance-joy');
+const stanceKnob = document.getElementById('stance-knob');
+const stanceLbl = document.getElementById('stance-lbl');
+const stanceDots = document.getElementById('stance-dots');
+const stUpOpt = document.getElementById('st-up-opt');
+const stDownOpt = document.getElementById('st-down-opt');
+const stUpLbl = document.getElementById('st-up-lbl');
+const stDownLbl = document.getElementById('st-down-lbl');
 
 const weaponJoy = document.getElementById('weapon-joy');
 const weaponKnob = document.getElementById('weapon-knob');
@@ -185,14 +194,26 @@ let timeIdx = 0;
 let elapsed = 0;
 let titleAngle = 0.4;
 
-// Player Physics
-const EYE_HEIGHT = 1.70;
+// Player Physics & Stances
+const STANCES = {
+  stand: { label: 'STAND', eyeH: 1.70, speedMult: 1.0, spreadMult: 1.0, quietMult: 1.0 },
+  crouch: { label: 'CROUCH', eyeH: 1.15, speedMult: 0.60, spreadMult: 0.65, quietMult: 0.55 },
+  kneel: { label: 'KNEEL', eyeH: 0.78, speedMult: 0.42, spreadMult: 0.48, quietMult: 0.32 },
+};
 const WALK_SPEED = 3.4;
 const RUN_SPEED = 6.8;
 const PLAYER_RADIUS = 0.45;
 const RELOAD_RING_CIRC = 201.06;
+const JUMP_VEL = 5.4;
+const GRAVITY = 15.5;
 
-let playerPos = new THREE.Vector3(-28.5, 4.68 + EYE_HEIGHT, 108.0);
+let stance = 'stand';
+let currentEyeHeight = STANCES.stand.eyeH;
+let jumpY = 0;
+let jumpVelY = 0;
+let grounded = true;
+
+let playerPos = new THREE.Vector3(-28.5, 4.68 + STANCES.stand.eyeH, 108.0);
 let yaw = 0.14;
 let pitch = 0.0;
 let playerHp = 100;
@@ -220,9 +241,19 @@ const BOTS_PER_ROUND = 5;
 const keys = {};
 let touchMode = window.matchMedia('(pointer: coarse)').matches;
 
-// Multi-touch screen pan + tap-to-shoot
+// Multi-touch screen pan + double-tap-to-shoot
 const activeLookTouches = new Map(); // id -> { startX, startY, lastX, lastY, startT, moved }
 let primaryLookId = null;
+let lastTapTime = 0;
+let lastTapX = 0;
+let lastTapY = 0;
+
+// Stance / Jump vertical joystick
+let stanceJoyId = null;
+let stanceJoyMouse = false;
+let stanceJoyOpen = false;
+let stanceJoyOriginY = 0;
+let stanceSelectedDir = null;
 
 // Mouse desktop fallback
 let mouseDown = false;
@@ -292,7 +323,14 @@ function startRound(resetScores = false) {
   }
 
   const sp = mapData.ct_spawn;
-  playerPos.set(sp.pos[0], mapData.ground_y + EYE_HEIGHT, sp.pos[2]);
+  stance = 'stand';
+  currentEyeHeight = STANCES.stand.eyeH;
+  jumpY = 0;
+  jumpVelY = 0;
+  grounded = true;
+  updateStanceUI();
+
+  playerPos.set(sp.pos[0], mapData.ground_y + STANCES.stand.eyeH, sp.pos[2]);
   yaw = sp.yaw;
   pitch = 0.0;
   playerHp = 100;
@@ -307,7 +345,7 @@ function startRound(resetScores = false) {
   weapons.resetAmmo();
   weapons.equip('m4a4', true);
   scopeOverlay.classList.add('hidden');
-  btnScope.classList.remove('active');
+  btnAim.classList.remove('active');
   roundBanner.classList.add('hidden');
   botMgr.spawnRound(BOTS_PER_ROUND, roundNum);
   updateHUD(true);
@@ -322,9 +360,9 @@ function endRound(ctWin, reason) {
   scoreCtEl.textContent = String(scoreCT);
   scoreTEl.textContent = String(scoreT);
 
-  weapons.scoped = false;
+  weapons.setAim(false);
   scopeOverlay.classList.add('hidden');
-  btnScope.classList.remove('active');
+  btnAim.classList.remove('active');
 
   roundBanner.classList.toggle('lose', !ctWin);
   bannerTitle.textContent = ctWin ? 'COUNTER-TERRORISTS WIN' : 'TERRORISTS WIN';
@@ -355,11 +393,13 @@ function executeShot() {
     botMgr.alertAt(playerPos, def.id === 'awp' ? 75 : 46);
   }
 
-  // Compute exact shot direction + movement spread
+  // Compute exact shot direction + movement + stance + ADS spread
   const baseSpr = def.id === 'awp'
     ? (weapons.scoped ? def.baseSpread : def.hipSpread)
     : def.baseSpread;
-  const spread = isRunning ? def.runSpread : baseSpr * (playerSpeed > 0.5 ? 1.35 : 1.0);
+  const stMult = STANCES[stance].spreadMult;
+  const aimMult = weapons.aiming ? (def.aimSpreadMult || 0.52) : 1.0;
+  const spread = (isRunning ? def.runSpread : baseSpr * (playerSpeed > 0.5 ? 1.35 : 1.0)) * stMult * aimMult;
 
   const dirVec = new THREE.Vector3(
     (Math.random() - 0.5) * spread * 2,
@@ -505,22 +545,26 @@ function updateHUD(force = false) {
     reloadBarWrap.classList.add('hidden');
   }
 
-  // Contextual Scope Button: ONLY visible for AWP
-  btnScope.classList.toggle('hidden', !def.hasScope);
-  btnScope.classList.toggle('active', weapons.scoped);
+  // Contextual Aim / ADS Button: visible for M4A4, Deagle, AWP; hidden for Knife
+  btnAim.classList.toggle('hidden', !def.canAim);
+  btnAim.classList.toggle('active', weapons.aiming);
+  scopeOverlay.classList.toggle('hidden', !weapons.scoped);
 
   // Mark currently equipped weapon in radial menu
   for (const el of wOpts) {
     el.classList.toggle('current', el.dataset.weapon === def.id);
   }
 
-  // Dynamic crosshair gap (tight on walk/stand, wider on run/recoil)
-  const hideCh = def.hasScope && weapons.scoped;
+  // Dynamic crosshair gap (tight on walk/stand/crouch/aim, wider on run/recoil)
+  const hideCh = weapons.scoped;
   crosshair.classList.toggle('hidden', hideCh || state !== 'playing');
+  crosshair.classList.toggle('aiming', weapons.aiming && !weapons.scoped);
   if (!hideCh) {
     const moveSpread = isRunning ? 11 : playerSpeed > 0.4 ? 3 : 0;
+    const stanceTighten = stance === 'kneel' ? -2 : stance === 'crouch' ? -1 : 0;
+    const aimTighten = weapons.aiming ? -3 : 0;
     const recoilGap = recoilPitchKick * 90;
-    const gap = Math.round(5 + moveSpread + recoilGap + (def.id === 'awp' ? 8 : 0));
+    const gap = Math.max(2, Math.round(5 + moveSpread + stanceTighten + aimTighten + recoilGap + (def.id === 'awp' ? 8 : 0)));
     crosshair.style.setProperty('--gap', `${gap}px`);
   }
 
@@ -625,7 +669,10 @@ function drawRadar() {
 // Input Handlers: Whole-Screen Pan + Tap-to-Shoot, Dual-Ring Stick, Radial Weapon Stick
 // ---------------------------------------------------------------------------
 function getLookSens() {
-  return weapons && weapons.scoped ? 0.0018 : 0.0046;
+  if (!weapons) return 0.0046;
+  if (weapons.scoped) return 0.0018;
+  if (weapons.aiming) return 0.0028;
+  return 0.0046;
 }
 
 // Whole-screen touch panning + multi-touch tap-to-shoot
@@ -667,10 +714,19 @@ function handleCanvasTouchEnd(e) {
   for (const t of e.changedTouches) {
     const info = activeLookTouches.get(t.identifier);
     if (info) {
-      const elapsedMs = performance.now() - info.startT;
-      // Short crisp tap anywhere on screen shoots immediately!
-      if (state === 'playing' && info.moved < 15 && elapsedMs < 260) {
-        fireWeapon();
+      const now = performance.now();
+      const elapsedMs = now - info.startT;
+      // Double-tap anywhere on screen shoots (prevents accidental shots while panning!)
+      if (state === 'playing' && info.moved < 16 && elapsedMs < 260) {
+        const tapDist = Math.hypot(info.lastX - lastTapX, info.lastY - lastTapY);
+        if (now - lastTapTime <= 350 && tapDist < 95) {
+          lastTapTime = 0;
+          fireWeapon();
+        } else {
+          lastTapTime = now;
+          lastTapX = info.lastX;
+          lastTapY = info.lastY;
+        }
       }
       activeLookTouches.delete(t.identifier);
     }
@@ -682,14 +738,13 @@ function handleCanvasTouchEnd(e) {
 canvas.addEventListener('touchend', handleCanvasTouchEnd, { passive: true });
 canvas.addEventListener('touchcancel', handleCanvasTouchEnd, { passive: true });
 
-// Mouse fallback (drag to pan, click to shoot, RMB scope)
+// Mouse fallback (drag to pan, click to shoot, RMB aim/ADS)
 canvas.addEventListener('mousedown', (e) => {
   if (state !== 'playing') return;
   audio.unlock();
   if (e.button === 2) {
-    if (weapons.def.hasScope) {
-      const sc = weapons.toggleScope();
-      scopeOverlay.classList.toggle('hidden', !sc);
+    if (weapons.def.canAim) {
+      weapons.toggleAim();
       updateHUD(true);
     }
     return;
@@ -733,7 +788,9 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'Digit2') selectWeapon('deagle');
   else if (e.code === 'Digit3') selectWeapon('awp');
   else if (e.code === 'Digit4') selectWeapon('knife');
-  else if (e.code === 'Space') { e.preventDefault(); fireWeapon(); }
+  else if (e.code === 'Space') { e.preventDefault(); stepStanceUpOrJump(); }
+  else if (e.code === 'KeyX') stepStanceUpOrJump();
+  else if (e.code === 'KeyC' || e.code === 'ControlLeft') stepStanceDown();
   else if (e.code === 'KeyT') applyTimePreset(timeIdx + 1);
   else if (e.code === 'KeyM') toggleMute();
 });
@@ -922,8 +979,142 @@ window.addEventListener('mouseup', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 3. Contextual Reload & Scope Buttons + Utility Buttons
+// 3. Contextual Reload & Aim/ADS Buttons + Vertical Stance/Jump Joystick
 // ---------------------------------------------------------------------------
+function updateStanceUI() {
+  if (!stanceLbl) return;
+  stanceLbl.textContent = STANCES[stance].label;
+  stanceDots.dataset.stance = stance;
+  if (stance === 'stand') {
+    stUpLbl.textContent = 'JUMP';
+    stDownLbl.textContent = 'CROUCH';
+    stDownOpt.classList.remove('disabled');
+  } else if (stance === 'crouch') {
+    stUpLbl.textContent = 'STAND';
+    stDownLbl.textContent = 'KNEEL';
+    stDownOpt.classList.remove('disabled');
+  } else {
+    stUpLbl.textContent = 'CROUCH';
+    stDownLbl.textContent = 'LOW';
+    stDownOpt.classList.add('disabled');
+  }
+}
+
+function doJump() {
+  if (!grounded) return;
+  grounded = false;
+  jumpVelY = JUMP_VEL;
+  audio.playFootstep(true, 0.75);
+}
+
+function stepStanceUpOrJump() {
+  if (stance === 'stand') {
+    doJump();
+  } else if (stance === 'crouch') {
+    stance = 'stand';
+    audio.playFootstep(false, 0.6);
+  } else {
+    stance = 'crouch';
+    audio.playFootstep(false, 0.5);
+  }
+  updateStanceUI();
+  updateHUD(true);
+}
+
+function stepStanceDown() {
+  if (stance === 'stand') {
+    stance = 'crouch';
+    audio.playFootstep(false, 0.5);
+  } else if (stance === 'crouch') {
+    stance = 'kneel';
+    audio.playFootstep(false, 0.4);
+  }
+  updateStanceUI();
+  updateHUD(true);
+}
+
+function openStanceJoy(clientY) {
+  const rect = stanceJoy.getBoundingClientRect();
+  stanceJoyOriginY = rect.top + rect.height / 2;
+  stanceJoyOpen = true;
+  stanceSelectedDir = null;
+  updateStanceUI();
+  stanceJoy.classList.add('open');
+  updateStanceJoy(clientY);
+}
+
+function updateStanceJoy(clientY) {
+  if (!stanceJoyOpen) return;
+  const dy = clientY - stanceJoyOriginY;
+  const maxR = 26;
+  const cy = Math.max(-maxR, Math.min(maxR, dy));
+  stanceKnob.style.transform = `translate(0, ${cy}px)`;
+
+  let dir = null;
+  if (Math.abs(dy) >= 16) {
+    dir = dy < 0 ? 'up' : 'down';
+  }
+  if (dir !== stanceSelectedDir) {
+    stanceSelectedDir = dir;
+    if (dir && navigator.vibrate) navigator.vibrate(6);
+    stUpOpt.classList.toggle('selected', dir === 'up');
+    stDownOpt.classList.toggle('selected', dir === 'down' && stance !== 'kneel');
+  }
+}
+
+function closeStanceJoy() {
+  if (!stanceJoyOpen) return;
+  if (stanceSelectedDir === 'up') stepStanceUpOrJump();
+  else if (stanceSelectedDir === 'down') stepStanceDown();
+  stanceJoyOpen = false;
+  stanceJoyId = null;
+  stanceJoyMouse = false;
+  stanceSelectedDir = null;
+  stanceJoy.classList.remove('open');
+  stanceKnob.style.transform = 'translate(0, 0)';
+  stUpOpt.classList.remove('selected');
+  stDownOpt.classList.remove('selected');
+}
+
+stanceJoy.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  audio.unlock();
+  if (stanceJoyId !== null) return;
+  const t = e.changedTouches[0];
+  stanceJoyId = t.identifier;
+  openStanceJoy(t.clientY);
+}, { passive: false });
+stanceJoy.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  for (const t of e.changedTouches) {
+    if (t.identifier === stanceJoyId) updateStanceJoy(t.clientY);
+  }
+}, { passive: false });
+stanceJoy.addEventListener('touchend', (e) => {
+  e.stopPropagation();
+  for (const t of e.changedTouches) if (t.identifier === stanceJoyId) closeStanceJoy();
+});
+stanceJoy.addEventListener('touchcancel', (e) => {
+  e.stopPropagation();
+  for (const t of e.changedTouches) if (t.identifier === stanceJoyId) closeStanceJoy();
+});
+
+stanceJoy.addEventListener('mousedown', (e) => {
+  e.stopPropagation();
+  e.preventDefault();
+  audio.unlock();
+  stanceJoyMouse = true;
+  openStanceJoy(e.clientY);
+});
+window.addEventListener('mousemove', (e) => {
+  if (stanceJoyMouse) updateStanceJoy(e.clientY);
+});
+window.addEventListener('mouseup', () => {
+  if (stanceJoyMouse) closeStanceJoy();
+});
+
 const triggerReload = (e) => {
   e.preventDefault();
   e.stopPropagation();
@@ -934,16 +1125,17 @@ const triggerReload = (e) => {
 btnReload.addEventListener('touchstart', triggerReload, { passive: false });
 btnReload.addEventListener('click', triggerReload);
 
-const triggerScope = (e) => {
+const triggerAim = (e) => {
   e.preventDefault();
   e.stopPropagation();
   audio.unlock();
-  const sc = weapons.toggleScope();
-  scopeOverlay.classList.toggle('hidden', !sc);
-  updateHUD(true);
+  if (weapons && weapons.def.canAim) {
+    weapons.toggleAim();
+    updateHUD(true);
+  }
 };
-btnScope.addEventListener('touchstart', triggerScope, { passive: false });
-btnScope.addEventListener('click', triggerScope);
+btnAim.addEventListener('touchstart', triggerAim, { passive: false });
+btnAim.addEventListener('click', triggerAim);
 
 function toggleMute() {
   audio.setMuted(!audio.muted);
@@ -1097,17 +1289,19 @@ function updatePlaying(dt) {
   }
 
   const moveLen = Math.hypot(inF, inR);
+  const stDef = STANCES[stance];
   const wMult = weapons.def.moveMult;
-  const maxSpeed = (wantRun ? RUN_SPEED : WALK_SPEED) * wMult * (weapons.scoped ? 0.55 : 1.0);
-  isRunning = wantRun && moveLen > 0.25 && !weapons.scoped;
+  const aimSlow = weapons.scoped ? 0.55 : weapons.aiming ? 0.78 : 1.0;
+  const maxSpeed = (wantRun ? RUN_SPEED : WALK_SPEED) * wMult * stDef.speedMult * aimSlow;
+  isRunning = wantRun && moveLen > 0.25 && stance === 'stand' && !weapons.aiming;
   playerSpeed = moveLen * maxSpeed;
 
   if (moveLen > 0.05) {
-    // Camera forward projected onto XZ plane
+    // Camera forward projected onto XZ plane (right = forward × up)
     const fwdX = -Math.sin(yaw);
     const fwdZ = -Math.cos(yaw);
     const rightX = Math.cos(yaw);
-    const rightZ = Math.sin(yaw);
+    const rightZ = -Math.sin(yaw);
 
     // Normalized direction multiplied by actual target speed (so inner ring = exact steady WALK!)
     const dirLen = moveLen > 0.001 ? moveLen : 1;
@@ -1127,15 +1321,30 @@ function updatePlaying(dt) {
     playerPos.x = resolved.x;
     playerPos.z = resolved.z;
 
-    stepAccum += speedMag * dt;
-    const stride = isRunning ? 2.15 : 1.55;
-    if (stepAccum >= stride) {
-      stepAccum = 0;
-      audio.playFootstep(isRunning);
+    if (grounded) {
+      stepAccum += speedMag * dt;
+      const stride = isRunning ? 2.15 : 1.55;
+      if (stepAccum >= stride) {
+        stepAccum = 0;
+        audio.playFootstep(isRunning, stDef.quietMult);
+      }
     }
   } else {
     stepAccum = 0;
   }
+
+  // Smooth jump arc & eye height transition (STAND 1.70 / CROUCH 1.15 / KNEEL 0.78)
+  if (!grounded) {
+    jumpVelY -= GRAVITY * dt;
+    jumpY += jumpVelY * dt;
+    if (jumpY <= 0) {
+      jumpY = 0;
+      jumpVelY = 0;
+      grounded = true;
+      audio.playLand();
+    }
+  }
+  currentEyeHeight += (stDef.eyeH - currentEyeHeight) * Math.min(1, dt * 12);
 
   // Subtle recoil recovery & camera shake
   recoilPitchKick = Math.max(0, recoilPitchKick - dt * 0.28);
@@ -1143,8 +1352,8 @@ function updatePlaying(dt) {
   const shX = (Math.random() - 0.5) * camShake * 0.14;
   const shY = (Math.random() - 0.5) * camShake * 0.14;
 
-  // Smooth AWP zoom FOV
-  const targetFov = weapons.scoped ? 22 : 72;
+  // Smooth ADS / AWP zoom FOV
+  const targetFov = weapons.aiming ? weapons.def.aimFov : 72;
   if (Math.abs(currentFov - targetFov) > 0.1) {
     currentFov += (targetFov - currentFov) * Math.min(1, dt * 16);
     camera.fov = currentFov;
@@ -1152,10 +1361,10 @@ function updatePlaying(dt) {
   }
 
   // Subtle eye bob while walking/running
-  const bobOffset = playerSpeed > 0.3 && !weapons.scoped
+  const bobOffset = grounded && playerSpeed > 0.3 && !weapons.aiming
     ? Math.sin(elapsed * (isRunning ? 12.5 : 7.5)) * (isRunning ? 0.045 : 0.018)
     : 0;
-  playerPos.y = mapData.ground_y + EYE_HEIGHT;
+  playerPos.y = mapData.ground_y + currentEyeHeight + jumpY;
   camera.position.set(playerPos.x, playerPos.y + bobOffset, playerPos.z);
   camera.rotation.set(
     THREE.MathUtils.clamp(pitch + recoilPitchKick + shY, -1.32, 1.32),

@@ -74,6 +74,9 @@ const btnReload = document.getElementById('btn-reload');
 const reloadRingFg = document.getElementById('reload-ring-fg');
 const reloadBtnTxt = document.getElementById('reload-btn-txt');
 const btnAim = document.getElementById('btn-aim');
+const btnFireLeft = document.getElementById('btn-fire-left');
+const btnFireRight = document.getElementById('btn-fire-right');
+const fireBtns = [btnFireLeft, btnFireRight].filter(Boolean);
 
 const stanceJoy = document.getElementById('stance-joy');
 const stanceKnob = document.getElementById('stance-knob');
@@ -632,6 +635,22 @@ function updateHUD() {
     reloadBarWrap.classList.add('hidden');
   }
 
+  // Update Left & Right Fire/Reload buttons
+  const outOfAmmo = !def.noAmmo && st.ammo === 0;
+  for (const fb of fireBtns) {
+    fb.classList.toggle('reload-mode', outOfAmmo || weapons.isReloading);
+    const lbl = fb.querySelector('.fire-btn-lbl');
+    if (lbl) {
+      if (weapons.isReloading) {
+        lbl.innerHTML = `${Math.round(weapons.reloadProgress * 100)}%<small>RLD</small>`;
+      } else if (outOfAmmo) {
+        lbl.innerHTML = '↻<small>RELOAD</small>';
+      } else {
+        lbl.innerHTML = '◎<small>FIRE</small>';
+      }
+    }
+  }
+
   // Contextual Aim Button (all guns)
   btnAim.classList.toggle('hidden', !def.canAim);
   btnAim.classList.toggle('active', weapons.aiming);
@@ -981,6 +1000,42 @@ const triggerAim = (e) => { e.preventDefault(); e.stopPropagation(); audio.unloc
 btnAim.addEventListener('touchstart', triggerAim, { passive: false });
 btnAim.addEventListener('click', triggerAim);
 
+// Left & Right Hold-to-Fire Buttons (auto-switch to Reload when out of ammo)
+const activeFireBtns = new Set();
+function pressFireBtn(btn, e) {
+  e.preventDefault();
+  e.stopPropagation();
+  audio.unlock();
+  if (state !== 'playing' || !weapons) return;
+  const def = weapons.def;
+  const st = weapons.ammoState;
+  if (!def.noAmmo && st.ammo === 0) {
+    weapons.startReload(audio);
+    updateHUD();
+    return;
+  }
+  activeFireBtns.add(btn.id);
+  btn.classList.add('firing');
+  fireWeapon();
+}
+function releaseFireBtn(btn, e) {
+  if (e) e.stopPropagation();
+  activeFireBtns.delete(btn.id);
+  btn.classList.remove('firing');
+}
+for (const fb of fireBtns) {
+  fb.addEventListener('touchstart', (e) => pressFireBtn(fb, e), { passive: false });
+  fb.addEventListener('touchend', (e) => releaseFireBtn(fb, e));
+  fb.addEventListener('touchcancel', (e) => releaseFireBtn(fb, e));
+  fb.addEventListener('mousedown', (e) => pressFireBtn(fb, e));
+  fb.addEventListener('mouseup', (e) => releaseFireBtn(fb, e));
+  fb.addEventListener('mouseleave', () => releaseFireBtn(fb));
+}
+window.addEventListener('blur', () => {
+  activeFireBtns.clear();
+  for (const fb of fireBtns) fb.classList.remove('firing');
+});
+
 function toggleMute() { audio.setMuted(!audio.muted); btnMute.textContent = audio.muted ? '🔇' : '🔊'; }
 btnMute.addEventListener('click', toggleMute);
 btnTime.addEventListener('click', () => applyTimePreset(timeIdx + 1));
@@ -1222,6 +1277,17 @@ function updatePlaying(dt) {
   playerPos.y = mapData.ground_y + currentEyeHeight + jumpY;
   camera.position.set(playerPos.x, playerPos.y + bobOffset, playerPos.z);
   camera.rotation.set(THREE.MathUtils.clamp(pitch + recoilPitchKick + shY, -1.32, 1.32), yaw + shX, 0, 'YXZ');
+
+  // Continuous hold-to-fire from left/right fire buttons (stops when mag hits 0 so button becomes Reload)
+  if (activeFireBtns.size > 0 && weapons) {
+    const st = weapons.ammoState;
+    if (!weapons.def.noAmmo && st.ammo === 0) {
+      activeFireBtns.clear();
+      for (const fb of fireBtns) fb.classList.remove('firing');
+    } else {
+      fireWeapon();
+    }
+  }
 
   // Stream Dublin tiles ahead of player velocity!
   if (streaming) streaming.update(dt, playerPos, playerVel, RUN_SPEED * 1.4, camera.position.y, renderer);

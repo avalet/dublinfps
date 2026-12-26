@@ -1141,3 +1141,57 @@ html, body {
   .nvg-compass { display: none; }
   .nvg-hero-wrap { height: 52vh; bottom: 150px; opacity: 0.8; }
 }
+
+/* =========================================================================
+   Left & Right Hold-to-Fire / Auto-Reload Touch Buttons
+   ========================================================================= */
+.fire-btn {
+  position: absolute;
+  bottom: 206px;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: rgba(210, 42, 42, 0.28);
+  border: 2px solid rgba(255, 92, 92, 0.78);
+  color: #fff;
+  box-shadow: 0 0 18px rgba(255, 70, 70, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+}
+.fire-btn-left { left: 20px; }
+.fire-btn-right { right: 20px; }
+.fire-btn .fire-btn-lbl {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.05;
+  font-size: 20px;
+  font-weight: 800;
+}
+.fire-btn .fire-btn-lbl small {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  margin-top: 2px;
+}
+.fire-btn.firing {
+  transform: scale(0.92);
+  background: rgba(255, 65, 65, 0.62);
+  border-color: #fff;
+  box-shadow: 0 0 26px rgba(255, 80, 80, 0.75);
+}
+.fire-btn.reload-mode {
+  background: rgba(255, 176, 46, 0.32);
+  border-color: #ffb84d;
+  color: #ffe3a8;
+  box-shadow: 0 0 22px rgba(255, 184, 77, 0.55);
+}
+.fire-btn.reload-mode.firing {
+  background: rgba(255, 184, 77, 0.6);
+  color: #090c10;
+}

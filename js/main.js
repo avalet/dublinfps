@@ -23,6 +23,8 @@ const resultCard = document.getElementById('result-card');
 const resultKicker = document.getElementById('result-kicker');
 const resultTitle = document.getElementById('result-title');
 const statTime = document.getElementById('stat-time');
+const statScore = document.getElementById('stat-score');
+const statFactor = document.getElementById('stat-factor');
 const statKills = document.getElementById('stat-kills');
 const statHs = document.getElementById('stat-hs');
 const statHp = document.getElementById('stat-hp');
@@ -332,7 +334,7 @@ let killsCount = 0;
 let hsCount = 0;
 let syringesUsed = 0;
 let ammoBoxesUsed = 0;
-const HEALTH_PICKUPS = 46;
+const HEALTH_PICKUPS = 120;
 const AMMO_PICKUPS = 46;
 
 // Input State
@@ -476,10 +478,15 @@ function endMission(won, reason = '') {
 
   const spire = mapData.spire_goal.pos;
   const distLeft = won ? 0 : Math.round(Math.hypot(spire[0] - playerPos.x, spire[2] - playerPos.z));
+  const baseScore = (won ? 2000 : Math.max(0, 1910 - distLeft)) + killsCount * 150 + hsCount * 100;
+  const syringeFactor = 1 / (1 + syringesUsed * 0.15);
+  const finalScore = Math.round(baseScore * syringeFactor);
 
   resultCard.classList.toggle('kia', !won);
   resultKicker.textContent = won ? 'MISSION ACCOMPLISHED' : 'KILLED IN ACTION';
   resultTitle.textContent = won ? 'REACHED THE SPIRE!' : (reason || 'ELIMINATED');
+  if (statScore) statScore.textContent = finalScore.toLocaleString();
+  if (statFactor) statFactor.textContent = `×${syringeFactor.toFixed(2)}`;
   statTime.textContent = fmtTime(missionTime);
   statKills.textContent = String(killsCount);
   statHs.textContent = String(hsCount);

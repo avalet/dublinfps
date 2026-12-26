@@ -271,10 +271,14 @@ export class WeaponSystem {
 
     // Separate overlay scene for crisp zero-clipping first-person viewmodels!
     this.vmScene = new THREE.Scene();
-    this.vmScene.add(new THREE.HemisphereLight(0xdbeafe, 0x3b4252, 1.35));
-    const vmKey = new THREE.DirectionalLight(0xfff5e6, 2.1);
-    vmKey.position.set(2, 3, 2);
+    this.vmScene.environment = worldScene.environment;
+    this.vmScene.add(new THREE.HemisphereLight(0xeef4ff, 0x4b5563, 1.85));
+    const vmKey = new THREE.DirectionalLight(0xfff8ee, 2.6);
+    vmKey.position.set(1.8, 3.2, 2.4);
     this.vmScene.add(vmKey);
+    const vmRim = new THREE.DirectionalLight(0x9ec5ff, 1.8);
+    vmRim.position.set(-2.2, 1.6, -1.8);
+    this.vmScene.add(vmRim);
 
     this.vmCamera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.02, 10);
     this.vmScene.add(this.vmCamera);

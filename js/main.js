@@ -8,6 +8,7 @@ import { BotManager } from './bots.js';
 import { PickupManager } from './pickups.js';
 import { CityStreamingManager } from './streaming.js';
 import { initNightOpsMenu } from './menu.js';
+import { enhanceCityMaterial } from './materials.js';
 
 // ---------------------------------------------------------------------------
 // DOM References
@@ -373,6 +374,22 @@ let weaponSelectedDir = null;
 // ---------------------------------------------------------------------------
 // Time-of-Day
 // ---------------------------------------------------------------------------
+// Shared uniforms for Dublin 3D v29 Photoscanned PBR Material Enhancer
+const cityShaderUniforms = {
+  uSunDir: { value: new THREE.Vector3(0.4, 0.7, -0.3).normalize() },
+  uSunColor: { value: new THREE.Color(0xdbe3ee) },
+  uSkyTop: { value: new THREE.Color(0x9aa8b8) },
+  uSkyHorizon: { value: new THREE.Color(0xcbd3dc) },
+  uFogColor: { value: new THREE.Color(0xbac3ce) },
+  uFogDensity: { value: 0.00055 },
+  uHeightFogDensity: { value: 0.00025 },
+  uHeightFogFalloff: { value: 0.045 },
+  uWetness: { value: 0.52 },
+  uNightFactor: { value: 0.0 },
+  uGoldenFactor: { value: 0.0 },
+  uTime: { value: 0.0 },
+};
+
 function applyTimePreset(idx) {
   timeIdx = (idx + TIME_PRESETS.length) % TIME_PRESETS.length;
   const p = TIME_PRESETS[timeIdx];
@@ -381,6 +398,7 @@ function applyTimePreset(idx) {
   scene.fog.color.setHex(p.fog);
   scene.fog.density = p.fogDensity;
   scene.environment = getEnvForPreset(p);
+  if (weapons && weapons.vmScene) weapons.vmScene.environment = scene.environment;
   sunLight.color.setHex(p.sunColor);
   sunLight.intensity = p.sunIntensity;
   hemiLight.color.setHex(p.hemiSky);
@@ -392,6 +410,17 @@ function applyTimePreset(idx) {
   skyMat.uniforms.topColor.value.setHex(p.sky).multiplyScalar(p.nightSky ? 0.55 : 0.72);
   skyMat.uniforms.bottomColor.value.setHex(p.fog).multiplyScalar(p.nightSky ? 0.45 : 0.5);
   skyNightGroup.visible = p.nightSky;
+
+  // Sync Dublin 3D v29 PBR shader uniforms
+  cityShaderUniforms.uSunDir.value.set(p.sunPos[0], p.sunPos[1], p.sunPos[2]).normalize();
+  cityShaderUniforms.uSunColor.value.setHex(p.sunColor);
+  cityShaderUniforms.uSkyTop.value.setHex(p.sky);
+  cityShaderUniforms.uSkyHorizon.value.setHex(p.fog);
+  cityShaderUniforms.uFogColor.value.setHex(p.fog);
+  cityShaderUniforms.uFogDensity.value = p.fogDensity;
+  cityShaderUniforms.uWetness.value = p.id === 'overcast' ? 0.52 : (p.id === 'night' ? 0.45 : 0.22);
+  cityShaderUniforms.uNightFactor.value = p.id === 'night' ? 1.0 : 0.0;
+  cityShaderUniforms.uGoldenFactor.value = p.id === 'golden' ? 1.0 : 0.0;
 
   for (const m of loadedEmissives) m.emissiveIntensity = p.emissiveBoost;
   for (const m of facadeEmissives) m.emissiveIntensity = p.windowGlow;
@@ -1142,7 +1171,13 @@ async function init() {
         m.emissiveIntensity = 0.65;
       } else if (mn.includes('skybridge_tealglass') || mn.includes('chq_blueglass')) {
         m.transparent = true; m.opacity = mn.includes('chq_blueglass') ? 0.72 : 0.62; m.depthWrite = false;
+      } else if (mn.includes('cycle')) {
+        // Realistic weathered brick-red Dublin cycle lane tarmac
+        m.color.setHex(0x8a524e);
+        m.roughness = 0.78;
       }
+      // Dublin 3D v29 photoscanned-grade PBR micro-bump, wet road reflections & interior parallax!
+      enhanceCityMaterial(m, cityShaderUniforms, mn);
     }
 
     streaming = new CityStreamingManager(scene, loader, tiles, setupCityMaterial, (doneCount, totalCount, activeTile) => {
@@ -1175,7 +1210,7 @@ async function init() {
     weapons = new WeaponSystem(scene, camera);
     botMgr = new BotManager(scene, mapData, collider);
     pickups = new PickupManager(scene, mapData);
-    applyTimePreset(0);
+    applyTimePreset(3); // Default to photorealistic overcast Dublin daylight!
 
     loadBar.style.width = '100%';
     loadStatus.textContent = 'Ready — Stream starts on launch!';
@@ -1204,6 +1239,7 @@ function updateShadowFollow(tx, tz) {
 
 function updatePlaying(dt) {
   missionTime += dt;
+  cityShaderUniforms.uTime.value = clock.elapsedTime;
 
   // Gentle water shimmer animation
   waterNormalTex.offset.x += dt * 0.018;

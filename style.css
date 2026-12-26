@@ -1165,7 +1165,7 @@ html, body {
   transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
 }
 .fire-btn-left { left: 20px; }
-.fire-btn-right { right: 20px; }
+.fire-btn-right { right: 20px; bottom: 248px; }
 .fire-btn .fire-btn-lbl {
   display: flex;
   flex-direction: column;

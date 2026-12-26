@@ -7,6 +7,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0b131c" />
   <title>DE_DUBLIN — Race to The Spire</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Teko:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css" />
   <script type="importmap">
   {
@@ -20,36 +23,71 @@
 <body>
   <canvas id="game-canvas"></canvas>
 
-  <!-- Loading Overlay -->
-  <div id="loading-screen" class="overlay">
-    <div class="card">
-      <div class="kicker">14 DUBLIN DISTRICTS &bull; FULL DUBLIN CITY &amp; BAY</div>
-      <h1 class="title">DE_DUBLIN</h1>
-      <p class="subtitle">Loading Google HQ, Grand Canal Square &amp; Spire route…</p>
-      <div class="progress-track">
-        <div id="load-bar" class="progress-fill"></div>
+  <!-- Loading Overlay (Option 3: Night Ops Helmet 2.5D Parallax Deck) -->
+  <div id="loading-screen" class="overlay nvg-screen">
+    <img id="load-slide-img" class="nvg-slide-img" src="./assets/menu/bg_spire_rain.jpg" alt="Dublin Warzone" />
+    <div class="nvg-visor-fx"></div>
+    <div class="nvg-loader-ui">
+      <div class="nvg-loader-title">DE_DUBLIN // NVG-04</div>
+      <div id="load-caption" class="nvg-loader-cap">SECTOR 01 // O'CONNELL STREET &amp; THE SPIRE</div>
+      <div id="load-sub" class="nvg-loader-sub">14 DUBLIN DISTRICTS &bull; FULL DUBLIN CITY &amp; BAY</div>
+      <div class="nvg-bar-track">
+        <div id="load-bar" class="nvg-bar-fill"></div>
       </div>
-      <div id="load-status" class="load-status">Initializing city… 0%</div>
+      <div class="nvg-bar-meta">
+        <span id="load-status">Initializing city… 0%</span>
+        <div id="load-pips" class="nvg-pips"></div>
+      </div>
     </div>
   </div>
 
-  <!-- Title Overlay (live orbit over Barrow Street & Skybridge) -->
-  <div id="title-screen" class="overlay hidden">
-    <div class="card title-card">
-      <div class="kicker">MISSION &bull; REACH THE SPIRE ALIVE</div>
-      <h1 class="title">DE_DUBLIN</h1>
-      <p class="subtitle">Fight from Google HQ across the Liffey to <b>The Spire</b> (~1.9 km). Grab green <b>Health Syringes</b> &amp; amber <b>Ammo Crates</b> along the streets!</p>
-      <div class="control-legend">
-        <span><b>Pan Screen</b> Look</span>
-        <span><b>Double-Tap</b> Shoot</span>
-        <span><b>Left Stick</b> Inner Walk / Outer Run</span>
-        <span><b>Aim Button</b> ADS / Scope</span>
-        <span><b>Stance Stick</b> Up=Stand/Jump &bull; Down=Crouch/Kneel</span>
-        <span><b>Right Stick</b> Hold for Weapons</span>
-      </div>
+  <!-- Title Overlay (Option 3: Night Ops Helmet over Live 3D Dublin) -->
+  <div id="title-screen" class="overlay nvg-screen nvg-live hidden">
+    <div class="nvg-visor-fx"></div>
+    <div class="nvg-compass">NW &bull; 330 &bull; 345 &bull; [N 000&deg; SPIRE] &bull; 015 &bull; 030 &bull; NE</div>
+
+    <div class="nvg-brand">
+      <div class="nvg-kicker">HELMET CAM // 14 DUBLIN DISTRICTS &bull; REACH THE SPIRE</div>
+      <h1 class="nvg-title">DE_DUBLIN</h1>
+      <div id="nvg-hero-role" class="nvg-role">M4A4 CARBINE &bull; MED SYRINGE</div>
     </div>
-    <button id="btn-deploy" class="btn-deploy">START SPIRE RUN</button>
+
+    <div class="nvg-hero-wrap">
+      <img id="nvg-hero-img" src="./assets/menu/op_assault.png" alt="Operator" />
+    </div>
+
+    <nav class="nvg-bottom-rail">
+      <div id="btn-deploy" class="nvg-cell primary active" data-nvg-row data-key="deploy">
+        <span class="nvg-lbl">MISSION</span>
+        <span class="nvg-ctrl">DEPLOY &rarr;</span>
+      </div>
+      <div class="nvg-cell" data-nvg-row data-key="class">
+        <span class="nvg-lbl">OPERATOR</span>
+        <span class="nvg-ctrl"><button class="nvg-cyc" data-prev>&#9666;</button><span data-nvg-val="class">ASSAULT</span><button class="nvg-cyc" data-next>&#9656;</button></span>
+      </div>
+      <div class="nvg-cell" data-nvg-row data-key="sector">
+        <span class="nvg-lbl">SECTOR</span>
+        <span class="nvg-ctrl"><button class="nvg-cyc" data-prev>&#9666;</button><span class="nvg-sec-val" data-nvg-val="sector">Google HQ</span><button class="nvg-cyc" data-next>&#9656;</button><button class="nvg-list-btn" data-list>&#9776;</button></span>
+      </div>
+      <div class="nvg-cell" data-nvg-row data-key="time">
+        <span class="nvg-lbl">LIGHTING</span>
+        <span class="nvg-ctrl"><button class="nvg-cyc" data-prev>&#9666;</button><span data-nvg-val="time">NIGHT OPS</span><button class="nvg-cyc" data-next>&#9656;</button></span>
+      </div>
+      <div class="nvg-cell" data-nvg-row data-key="audio">
+        <span class="nvg-lbl">COMMS</span>
+        <span class="nvg-ctrl"><span data-nvg-val="audio">SYNTH OFF [M]</span></span>
+      </div>
+    </nav>
   </div>
+
+  <!-- Sector List Drawer -->
+  <aside id="sector-drawer" class="nvg-drawer">
+    <div class="nvg-drawer-head">
+      <h3>SECTOR GRID [L]</h3>
+      <button id="btn-close-drawer" class="nvg-close-btn">ESC &#10005;</button>
+    </div>
+    <div id="drawer-list" class="nvg-drawer-list"></div>
+  </aside>
 
   <!-- Mission Result Overlay (Victory / KIA) -->
   <div id="result-screen" class="overlay hidden">

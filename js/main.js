@@ -7,6 +7,7 @@ import { WeaponSystem, WEAPON_DEFS, WEAPON_DIR_MAP } from './weapons.js';
 import { BotManager } from './bots.js';
 import { PickupManager } from './pickups.js';
 import { CityStreamingManager } from './streaming.js';
+import { initNightOpsMenu } from './menu.js';
 
 // ---------------------------------------------------------------------------
 // DOM References
@@ -422,6 +423,9 @@ function fmtTime(sec) {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
+let selectedWeaponId = 'm4a4';
+let selectedSpawnPos = null;
+
 function startMission() {
   const sp = mapData.ct_spawn;
   stance = 'stand';
@@ -429,7 +433,9 @@ function startMission() {
   jumpY = 0; jumpVelY = 0; grounded = true;
   updateStanceUI();
 
-  playerPos.set(sp.pos[0], mapData.ground_y + STANCES.stand.eyeH, sp.pos[2]);
+  const sx = selectedSpawnPos ? selectedSpawnPos[0] : sp.pos[0];
+  const sz = selectedSpawnPos ? selectedSpawnPos[1] : sp.pos[2];
+  playerPos.set(sx, mapData.ground_y + STANCES.stand.eyeH, sz);
   yaw = sp.yaw;
   pitch = 0.0;
   playerHp = 100;
@@ -451,7 +457,7 @@ function startMission() {
   state = 'playing';
 
   weapons.resetAmmo();
-  weapons.equip('m4a4', true);
+  weapons.equip(selectedWeaponId || 'm4a4', true);
   botMgr.startMission(9);
   pickups.spawnRandom(HEALTH_PICKUPS, AMMO_PICKUPS);
   updateHUD();
@@ -988,7 +994,16 @@ function setTouchMode(on) {
   btnTouchToggle.classList.toggle('active', touchMode);
 }
 btnTouchToggle.addEventListener('click', () => setTouchMode(!touchMode));
-btnDeploy.addEventListener('click', enterGame);
+const nightOpsMenu = initNightOpsMenu({
+  onDeploy({ weaponId, spawnPos }) {
+    selectedWeaponId = weaponId || 'm4a4';
+    selectedSpawnPos = spawnPos || null;
+    enterGame();
+  },
+  onTimeChange(idx) {
+    applyTimePreset(idx);
+  },
+});
 
 window.addEventListener('resize', () => {
   const aspect = window.innerWidth / window.innerHeight;
@@ -1013,6 +1028,7 @@ async function init() {
     const resp = await fetch('./data/fps_map_data.json');
     if (!resp.ok) throw new Error(`fps_map_data.json HTTP ${resp.status}`);
     mapData = await resp.json();
+    nightOpsMenu.setLandmarks(mapData.landmarks, mapData.ct_spawn.pos);
 
     collider = new MapCollider(mapData);
     minimapImgSat = new Image(); minimapImgSat.src = './assets/maps/minimap_sat.jpg';

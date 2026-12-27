@@ -23,7 +23,7 @@ const MILITARY_PALETTES = [
   [0x2f3c33, 0x434d39, 0x1f2621], // Irish DPM Woodland
 ];
 
-function applyMilitaryClothes(mesh, palIdx) {
+function applyMilitaryClothes(mesh, palIdx, animUniforms) {
   if (!mesh.isMesh || !mesh.material) return;
   const pal = MILITARY_PALETTES[palIdx % MILITARY_PALETTES.length];
   const mat = mesh.material.clone();
@@ -36,9 +36,22 @@ function applyMilitaryClothes(mesh, palIdx) {
     shader.uniforms.uMilC1 = { value: c1 };
     shader.uniforms.uMilC2 = { value: c2 };
     shader.uniforms.uMilC3 = { value: c3 };
+    shader.uniforms.uWalkPhase = animUniforms.uWalkPhase;
+    shader.uniforms.uWalkAmp = animUniforms.uWalkAmp;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMilPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMilPos = position;');
+      .replace('#include <common>', '#include <common>\nuniform float uWalkPhase;\nuniform float uWalkAmp;\nvarying vec3 vMilPos;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vMilPos = position;
+        // Dublin 3D GPU vertex-shader walk cycle (leg stride, knee lift, opposite arm swing & torso bounce)
+        float legMask = (1.0 - smoothstep(0.10, 0.88, transformed.y)) * smoothstep(0.012, 0.048, abs(transformed.x));
+        float armMask = smoothstep(0.68, 1.32, transformed.y) * smoothstep(0.142, 0.225, abs(transformed.x));
+        float side = transformed.x >= 0.0 ? 1.0 : -1.0;
+        transformed.z += sin(uWalkPhase) * 0.16 * uWalkAmp * legMask * side;
+        transformed.z -= sin(uWalkPhase) * 0.11 * uWalkAmp * armMask * side;
+        transformed.y += abs(sin(uWalkPhase)) * 0.042 * uWalkAmp;`
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uMilC1;\nuniform vec3 uMilC2;\nuniform vec3 uMilC3;\nvarying vec3 vMilPos;')
       .replace(
@@ -59,7 +72,7 @@ function applyMilitaryClothes(mesh, palIdx) {
         diffuseColor.rgb = mix(diffuseColor.rgb, camo * (0.72 + 0.35 * dot(diffuseColor.rgb, vec3(0.333))), milMask);`
       );
   };
-  mat.customProgramCacheKey = () => `mil_uniform_${palIdx % MILITARY_PALETTES.length}`;
+  mat.customProgramCacheKey = () => `mil_uniform_anim_${palIdx % MILITARY_PALETTES.length}`;
   mat.needsUpdate = true;
   mesh.material = mat;
 }
@@ -68,6 +81,11 @@ function createHumanMilitaryBot(template, idx) {
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
+
+  const animUniforms = {
+    uWalkPhase: { value: Math.random() * Math.PI * 2 },
+    uWalkAmp: { value: 0.0 },
+  };
 
   const clone = template.clone(true);
   clone.position.set(0, 0, 0);
@@ -78,7 +96,7 @@ function createHumanMilitaryBot(template, idx) {
     if (c.isMesh) {
       c.castShadow = true;
       c.receiveShadow = true;
-      applyMilitaryClothes(c, idx);
+      applyMilitaryClothes(c, idx, animUniforms);
       materials.push(c.material);
       baseColors.push(c.material.color ? c.material.color.getHex() : 0xffffff);
     }
@@ -97,7 +115,7 @@ function createHumanMilitaryBot(template, idx) {
   // Dummy leg refs so walk bobbing code works cleanly
   const legL = new THREE.Object3D();
   const legR = new THREE.Object3D();
-  return { root, bodyGroup, legL, legR, mf, materials, baseColors };
+  return { root, bodyGroup, legL, legR, mf, materials, baseColors, animUniforms };
 }
 
 function createBotModel() {
@@ -528,9 +546,17 @@ export class BotManager {
         bot.walkPhase += dt * (moveSpeed * 2.9);
         bot.visual.legL.rotation.x = Math.sin(bot.walkPhase) * 0.45;
         bot.visual.legR.rotation.x = -Math.sin(bot.walkPhase) * 0.45;
+        if (bot.visual.animUniforms) {
+          bot.visual.animUniforms.uWalkPhase.value = bot.walkPhase;
+          bot.visual.animUniforms.uWalkAmp.value += (1.15 - bot.visual.animUniforms.uWalkAmp.value) * Math.min(1, dt * 8);
+        }
       } else {
         bot.visual.legL.rotation.x *= 0.85;
         bot.visual.legR.rotation.x *= 0.85;
+        if (bot.visual.animUniforms) {
+          bot.visual.animUniforms.uWalkPhase.value += dt * 1.4;
+          bot.visual.animUniforms.uWalkAmp.value *= 0.86;
+        }
       }
 
       bot.visual.root.position.copy(bot.pos);

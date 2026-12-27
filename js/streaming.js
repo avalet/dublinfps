@@ -174,6 +174,16 @@ export class CityStreamingManager {
     root.traverse((child) => {
       if (!child.isMesh || !child.geometry) return;
       const nm = (child.name || '').toLowerCase();
+      // Skip legacy blobby GLB street trees & old per-segment roads/sidewalks/markings
+      // (replaced by 20-species photorealistic Dublin3D trees & Google-Maps-SSOT unified roads!)
+      if (
+        nm.includes('street_tree') ||
+        nm.includes('dublin_roads_asphalt') ||
+        nm.includes('dublin_sidewalks_plazas') ||
+        nm.includes('dublin_road_markings')
+      ) {
+        return;
+      }
       const mats = Array.isArray(child.material) ? child.material : [child.material];
       for (const m of mats) {
         if (m && this.onMaterialSetup) this.onMaterialSetup(m);

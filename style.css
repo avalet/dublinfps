@@ -1164,8 +1164,14 @@ html, body {
   -webkit-user-select: none;
   transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
 }
-.fire-btn-left { left: 20px; }
-.fire-btn-right { right: 20px; bottom: 248px; }
+.fire-btn-left { left: 16px; bottom: 230px; }
+.fire-btn-right { right: 16px; bottom: 278px; }
+@media (max-width: 640px) {
+  .fire-btn { width: 60px; height: 60px; }
+  .fire-btn-left { left: 12px; bottom: 242px; }
+  .fire-btn-right { right: 12px; bottom: 274px; }
+  .vitals-bar { bottom: 8px !important; }
+}
 .fire-btn .fire-btn-lbl {
   display: flex;
   flex-direction: column;

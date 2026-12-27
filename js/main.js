@@ -278,6 +278,8 @@ let weapons = null;
 let botMgr = null;
 let pickups = null;
 let streaming = null;
+let treeMgr = null;
+let cityDetails = null;
 
 let loadedEmissives = [];
 let facadeEmissives = [];
@@ -423,6 +425,7 @@ function applyTimePreset(idx) {
   cityShaderUniforms.uWetness.value = p.id === 'overcast' ? 0.52 : (p.id === 'night' ? 0.45 : 0.22);
   cityShaderUniforms.uNightFactor.value = p.id === 'night' ? 1.0 : 0.0;
   cityShaderUniforms.uGoldenFactor.value = p.id === 'golden' ? 1.0 : 0.0;
+  if (cityDetails) cityDetails.setTimeOfDay(p.id);
 
   for (const m of loadedEmissives) m.emissiveIntensity = p.emissiveBoost;
   for (const m of facadeEmissives) m.emissiveIntensity = p.windowGlow;
@@ -1245,9 +1248,13 @@ async function init() {
 
     if (walkData) {
       try {
-        const treeMgr = new BreakableTreeManager(scene, walkData.trees || [], mapData.ground_y || 4.68);
-        treeMgr.loadSpecies(loader, maxAniso, cityShaderUniforms);
-        new DublinCityDetails(scene, walkData, null, maxAniso);
+        treeMgr = new BreakableTreeManager(scene, walkData.trees || [], mapData.ground_y || 4.68);
+        await treeMgr.loadSpecies(loader, maxAniso, cityShaderUniforms);
+        cityDetails = new DublinCityDetails(scene, walkData, null, maxAniso);
+        cityDetails.setTimeOfDay(TIME_PRESETS[timeIdx].id);
+        const startP = new THREE.Vector3(mapData.ct_spawn.pos[0], mapData.ground_y, mapData.ct_spawn.pos[2]);
+        treeMgr.update(0.016, startP, startP.y + 1.7, false);
+        cityDetails.update(0.016, startP, startP.y + 1.7, false);
       } catch (e) {
         console.warn('Dublin3D details/trees init warning:', e);
       }
@@ -1375,6 +1382,8 @@ function updatePlaying(dt) {
 
   // Stream Dublin tiles ahead of player velocity!
   if (streaming) streaming.update(dt, playerPos, playerVel, RUN_SPEED * 1.4, camera.position.y, renderer);
+  if (treeMgr) treeMgr.update(dt, playerPos, camera.position.y, false);
+  if (cityDetails) cityDetails.update(dt, playerPos, camera.position.y, false);
 
   // Pickups (Health Syringes & Ammo Boxes)
   if (pickups) {

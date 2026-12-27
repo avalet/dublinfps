@@ -112,14 +112,47 @@ export const WEAPON_DIR_MAP = {
   down: 'knife',
 };
 
-function makeMat(color, rough = 0.45, metal = 0.65) {
-  return new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+function createGunmetalBump() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y++) {
+    const v = 114 + Math.floor(Math.random() * 28);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(0, y, 256, 1);
+  }
+  ctx.strokeStyle = 'rgba(218,224,232,0.26)';
+  for (let i = 0; i < 48; i++) {
+    ctx.beginPath();
+    const x = Math.random() * 256, y = Math.random() * 256;
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (Math.random() - 0.5) * 38, y + (Math.random() - 0.5) * 6);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  return tex;
+}
+const _GUNMETAL_BUMP = createGunmetalBump();
+
+function makeMat(color, rough = 0.42, metal = 0.68) {
+  return new THREE.MeshStandardMaterial({
+    color,
+    roughness: rough,
+    metalness: metal,
+    bumpMap: _GUNMETAL_BUMP,
+    bumpScale: metal > 0.3 ? 0.0045 : 0.002,
+    envMapIntensity: metal > 0.3 ? 1.55 : 0.75,
+  });
 }
 
 function buildGlovedHand(x, y, z, sx = 0.065, sy = 0.055, sz = 0.095) {
   const g = new THREE.Group();
-  const glove = makeMat(0x27313c, 0.82, 0.12);
-  const sleeve = makeMat(0x1f3652, 0.9, 0.05);
+  const glove = makeMat(0x232824, 0.84, 0.10);
+  const sleeve = makeMat(0x364132, 0.92, 0.04);
   const palm = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), glove);
   const wrist = new THREE.Mesh(new THREE.BoxGeometry(sx * 1.1, sy * 1.05, 0.18), sleeve);
   wrist.position.set(0, -0.01, sz * 0.5 + 0.09);

@@ -9,6 +9,8 @@ import { PickupManager } from './pickups.js';
 import { CityStreamingManager } from './streaming.js';
 import { initNightOpsMenu } from './menu.js';
 import { enhanceCityMaterial } from './materials.js';
+import { BreakableTreeManager } from './trees.js';
+import { DublinCityDetails } from './details.js';
 
 // ---------------------------------------------------------------------------
 // DOM References
@@ -1036,8 +1038,8 @@ const triggerAim = (e) => { e.preventDefault(); e.stopPropagation(); audio.unloc
 btnAim.addEventListener('touchstart', triggerAim, { passive: false });
 btnAim.addEventListener('click', triggerAim);
 
-// Left & Right Hold-to-Fire Buttons (auto-switch to Reload when out of ammo)
-const activeFireBtns = new Set();
+// Left & Right Hold-to-Fire Buttons (Pointer Events: hold to keep firing, stops immediately on release; switches to Reload when out of ammo)
+const activeFirePointers = new Map();
 function pressFireBtn(btn, e) {
   e.preventDefault();
   e.stopPropagation();
@@ -1050,25 +1052,29 @@ function pressFireBtn(btn, e) {
     updateHUD();
     return;
   }
-  activeFireBtns.add(btn.id);
+  if (btn.setPointerCapture) {
+    try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+  }
+  activeFirePointers.set(e.pointerId, btn);
   btn.classList.add('firing');
   fireWeapon();
 }
-function releaseFireBtn(btn, e) {
-  if (e) e.stopPropagation();
-  activeFireBtns.delete(btn.id);
-  btn.classList.remove('firing');
+function releaseFireBtn(e) {
+  if (e && e.stopPropagation) e.stopPropagation();
+  if (e && activeFirePointers.has(e.pointerId)) {
+    const btn = activeFirePointers.get(e.pointerId);
+    activeFirePointers.delete(e.pointerId);
+    if (btn) btn.classList.remove('firing');
+  }
 }
 for (const fb of fireBtns) {
-  fb.addEventListener('touchstart', (e) => pressFireBtn(fb, e), { passive: false });
-  fb.addEventListener('touchend', (e) => releaseFireBtn(fb, e));
-  fb.addEventListener('touchcancel', (e) => releaseFireBtn(fb, e));
-  fb.addEventListener('mousedown', (e) => pressFireBtn(fb, e));
-  fb.addEventListener('mouseup', (e) => releaseFireBtn(fb, e));
-  fb.addEventListener('mouseleave', () => releaseFireBtn(fb));
+  fb.addEventListener('pointerdown', (e) => pressFireBtn(fb, e));
+  fb.addEventListener('pointerup', releaseFireBtn);
+  fb.addEventListener('pointercancel', releaseFireBtn);
+  fb.addEventListener('lostpointercapture', releaseFireBtn);
 }
 window.addEventListener('blur', () => {
-  activeFireBtns.clear();
+  activeFirePointers.clear();
   for (const fb of fireBtns) fb.classList.remove('firing');
 });
 
@@ -1212,6 +1218,41 @@ async function init() {
     pickups = new PickupManager(scene, mapData);
     applyTimePreset(3); // Default to photorealistic overcast Dublin daylight!
 
+    // Load Dublin 3D realistic trees, city details, SSOT roads, void-fill buildings & military-clothed male human models!
+    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
+    const loadOverlayGlb = (url) => new Promise((resolve) => {
+      loader.load(url, (gltf) => {
+        gltf.scene.traverse((c) => {
+          if (c.isMesh) {
+            c.receiveShadow = true;
+            c.castShadow = !url.includes('roads');
+            if (Array.isArray(c.material)) c.material.forEach(setupCityMaterial);
+            else setupCityMaterial(c.material);
+          }
+        });
+        scene.add(gltf.scene);
+        resolve(gltf);
+      }, undefined, () => resolve(null));
+    });
+
+    const walkDataPromise = fetch('./data/walk_data.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const [, , , walkData] = await Promise.all([
+      botMgr.loadHumanModels(loader),
+      loadOverlayGlb('./assets/models/dublin_roads_ssot.glb'),
+      loadOverlayGlb('./assets/models/dublin_void_fill.glb'),
+      walkDataPromise,
+    ]);
+
+    if (walkData) {
+      try {
+        const treeMgr = new BreakableTreeManager(scene, walkData.trees || [], mapData.ground_y || 4.68);
+        treeMgr.loadSpecies(loader, maxAniso, cityShaderUniforms);
+        new DublinCityDetails(scene, walkData, null, maxAniso);
+      } catch (e) {
+        console.warn('Dublin3D details/trees init warning:', e);
+      }
+    }
+
     loadBar.style.width = '100%';
     loadStatus.textContent = 'Ready — Stream starts on launch!';
     setTimeout(() => {
@@ -1321,11 +1362,11 @@ function updatePlaying(dt) {
   camera.position.set(playerPos.x, playerPos.y + bobOffset, playerPos.z);
   camera.rotation.set(THREE.MathUtils.clamp(pitch + recoilPitchKick + shY, -1.32, 1.32), yaw + shX, 0, 'YXZ');
 
-  // Continuous hold-to-fire from left/right fire buttons (stops when mag hits 0 so button becomes Reload)
-  if (activeFireBtns.size > 0 && weapons) {
+  // Continuous hold-to-fire from left/right fire buttons (stops immediately when released or mag hits 0)
+  if (activeFirePointers.size > 0 && weapons) {
     const st = weapons.ammoState;
     if (!weapons.def.noAmmo && st.ammo === 0) {
-      activeFireBtns.clear();
+      activeFirePointers.clear();
       for (const fb of fireBtns) fb.classList.remove('firing');
     } else {
       fireWeapon();

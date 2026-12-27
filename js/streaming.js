@@ -27,6 +27,8 @@ function classifyMeshLayer(mesh, worldBox, sizeVec) {
     return 'DETAIL';
   }
   if (nm.includes('street_tree')) {
+    // Hidden because BreakableTreeManager renders the 20 realistic Dublin3D tree species!
+    mesh.visible = false;
     return 'TREES';
   }
   // Major landmarks, tall skyline towers, bridges, ground, water & main roads stay visible to full horizon!

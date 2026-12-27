@@ -4,6 +4,102 @@ import * as THREE from 'three';
 
 const BOT_NAMES = ['PHOENIX', 'SHAMROCK', 'DOCKS', 'BARROW', 'RINGSD', 'LIFFEY', 'CANAL', 'HOWTH', 'SPIRE', 'GPO', 'TALBOT', 'QUAY', 'BECKETT'];
 
+const MALE_ADULT_MODELS = [
+  'd06_male_adult_01',
+  'd07_male_adult_05',
+  'd08_male_adult_10',
+  'd09_male_adult_15',
+  'd10_male_adult_20',
+  'd14_business_male_03',
+  'd16_construction_male',
+  'd18_medical_male_02',
+  'd19_pilot_male_01',
+];
+
+const MILITARY_PALETTES = [
+  [0x3c4a35, 0x2c3626, 0x232820], // Olive Drab / Woodland
+  [0x3a4046, 0x282d33, 0x1e2226], // Urban Tactical Charcoal
+  [0x56503d, 0x3e3a2c, 0x28251c], // Desert / Ranger Khaki
+  [0x2f3c33, 0x434d39, 0x1f2621], // Irish DPM Woodland
+];
+
+function applyMilitaryClothes(mesh, palIdx) {
+  if (!mesh.isMesh || !mesh.material) return;
+  const pal = MILITARY_PALETTES[palIdx % MILITARY_PALETTES.length];
+  const mat = mesh.material.clone();
+  mat.roughness = 0.86;
+  mat.metalness = 0.06;
+  const c1 = new THREE.Color(pal[0]);
+  const c2 = new THREE.Color(pal[1]);
+  const c3 = new THREE.Color(pal[2]);
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uMilC1 = { value: c1 };
+    shader.uniforms.uMilC2 = { value: c2 };
+    shader.uniforms.uMilC3 = { value: c3 };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMilPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMilPos = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uMilC1;\nuniform vec3 uMilC2;\nuniform vec3 uMilC3;\nvarying vec3 vMilPos;')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        // Apply military camo/tactical uniform below neck (y < 1.44m), preserving natural face/hair above
+        float milMask = 1.0 - smoothstep(1.38, 1.48, vMilPos.y);
+        float p1 = sin(vMilPos.x * 16.0 + vMilPos.z * 11.0) * cos(vMilPos.y * 14.0 - vMilPos.x * 8.0);
+        float p2 = sin(vMilPos.z * 23.0 - vMilPos.y * 19.0);
+        vec3 camo = mix(uMilC1, uMilC2, smoothstep(-0.25, 0.35, p1));
+        camo = mix(camo, uMilC3, smoothstep(0.35, 0.75, p2));
+        // Darker tactical plate carrier on chest (0.95m - 1.35m)
+        float vestMask = smoothstep(0.92, 0.98, vMilPos.y) * (1.0 - smoothstep(1.32, 1.38, vMilPos.y));
+        camo = mix(camo, uMilC3 * 0.82, vestMask * 0.55);
+        // Dark combat boots (y < 0.22m)
+        float bootMask = 1.0 - smoothstep(0.18, 0.24, vMilPos.y);
+        camo = mix(camo, vec3(0.08, 0.08, 0.09), bootMask);
+        diffuseColor.rgb = mix(diffuseColor.rgb, camo * (0.72 + 0.35 * dot(diffuseColor.rgb, vec3(0.333))), milMask);`
+      );
+  };
+  mat.customProgramCacheKey = () => `mil_uniform_${palIdx % MILITARY_PALETTES.length}`;
+  mat.needsUpdate = true;
+  mesh.material = mat;
+}
+
+function createHumanMilitaryBot(template, idx) {
+  const root = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
+
+  const clone = template.clone(true);
+  clone.position.set(0, 0, 0);
+  clone.rotation.set(0, Math.PI, 0);
+  const materials = [];
+  const baseColors = [];
+  clone.traverse((c) => {
+    if (c.isMesh) {
+      c.castShadow = true;
+      c.receiveShadow = true;
+      applyMilitaryClothes(c, idx);
+      materials.push(c.material);
+      baseColors.push(c.material.color ? c.material.color.getHex() : 0xffffff);
+    }
+  });
+  bodyGroup.add(clone);
+
+  // Tactical rifle + muzzle flash
+  const rifleMat = new THREE.MeshStandardMaterial({ color: 0x1b1f24, roughness: 0.36, metalness: 0.78 });
+  const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.08, 0.72), rifleMat);
+  rifle.position.set(0.22, 1.18, -0.34);
+  const mf = new THREE.Mesh(new THREE.SphereGeometry(0.10, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+  mf.position.set(0.22, 1.19, -0.74);
+  mf.visible = false;
+  bodyGroup.add(rifle, mf);
+
+  // Dummy leg refs so walk bobbing code works cleanly
+  const legL = new THREE.Object3D();
+  const legR = new THREE.Object3D();
+  return { root, bodyGroup, legL, legR, mf, materials, baseColors };
+}
+
 function createBotModel() {
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
@@ -70,6 +166,21 @@ export class BotManager {
     this.spireDefendersSpawned = false;
     this.group = new THREE.Group();
     scene.add(this.group);
+    this.humanTemplates = [];
+  }
+
+  async loadHumanModels(loader) {
+    try {
+      const gltf = await new Promise((res, rej) =>
+        loader.load('./assets/models/dublin_people_21diverse.glb', res, undefined, rej)
+      );
+      for (const name of MALE_ADULT_MODELS) {
+        const node = gltf.scene.getObjectByName(name);
+        if (node) this.humanTemplates.push(node);
+      }
+    } catch (e) {
+      console.warn('Could not load dublin_people_21diverse.glb, using fallback bots:', e);
+    }
   }
 
   _clearBots() {
@@ -116,7 +227,9 @@ export class BotManager {
   }
 
   _makeBot(idx, nodeIdx, isDefender = false) {
-    const visual = createBotModel();
+    const visual = this.humanTemplates.length > 0
+      ? createHumanMilitaryBot(this.humanTemplates[idx % this.humanTemplates.length], idx)
+      : createBotModel();
     const [px, pz] = this.nodes[nodeIdx] || [-20, 40];
     const py = this.mapData.ground_y;
     visual.root.position.set(px, py, pz);
